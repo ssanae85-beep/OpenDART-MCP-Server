@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { checkResponse, OpenDartNetworkError } from "./errors";
 
 const BASE_URL = "https://opendart.fss.or.kr/api";
@@ -7,22 +8,30 @@ const DEFAULT_RETRIES = 2;
 const BINARY_RETRIES = 3;
 const RETRY_DELAYS = [1000, 2000, 4000];
 
-let sessionApiKey: string | undefined;
+/**
+ * The API key of the HTTP request being served.
+ *
+ * One server process handles many users' requests, several at a time, so the
+ * key must never sit in a module variable: a caller without a key would then be
+ * served with whoever's key arrived last. AsyncLocalStorage scopes it to the
+ * request and everything awaited inside it.
+ */
+const requestKey = new AsyncLocalStorage<string | undefined>();
 
-export function setSessionApiKey(key: string): void {
-  sessionApiKey = key;
+export function runWithApiKey<T>(key: string | undefined, fn: () => T): T {
+  return requestKey.run(key || undefined, fn);
 }
 
-export function getSessionApiKey(): string | undefined {
-  return sessionApiKey;
+export function getRequestApiKey(): string | undefined {
+  return requestKey.getStore();
 }
 
 export function resolveApiKey(toolParamKey?: string): string {
-  const key = toolParamKey || sessionApiKey || process.env.OPENDART_API_KEY;
+  const key = toolParamKey || getRequestApiKey() || process.env.OPENDART_API_KEY;
   if (!key) {
     throw new Error(
-      "[OpenDART] API key required. Get one at https://opendart.fss.or.kr/ and call set_api_key tool first. / " +
-      "API 키가 필요합니다. https://opendart.fss.or.kr/ 에서 발급 후 set_api_key 도구를 먼저 호출하세요."
+      "[OpenDART] API key required. Add ?opendart_key=YOUR_KEY to the connector URL (free key: https://opendart.fss.or.kr/). / " +
+      "API 키가 필요합니다. 커넥터 URL 끝에 ?opendart_key=발급받은키 를 붙여 연결하세요. (무료 발급: https://opendart.fss.or.kr/)"
     );
   }
   return key;

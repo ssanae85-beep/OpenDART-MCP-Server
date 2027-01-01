@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { getJson, resolveApiKey } from "@/lib/opendart/client";
 import { formatApiError, isNoData } from "@/lib/opendart/errors";
-import { formatGenericTableMd, formatTotalSharesMd } from "@/lib/opendart/formatters";
+import { formatGenericTableMd, formatTotalSharesMd, type TableColumn } from "@/lib/opendart/formatters";
 
 const periodicParams = {
   corp_code: z.string().length(8).describe("8-digit company code"),
@@ -17,14 +17,7 @@ const periodicParams = {
 
 const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 
-function registerPeriodicTool(
-  server: McpServer,
-  name: string,
-  title: string,
-  description: string,
-  endpoint: string,
-  columns: Array<{ key: string; label: string }> | ((items: Array<Record<string, unknown>>, title: string) => string)
-) {
+function registerPeriodicTool(server: McpServer, { name, title, description, endpoint, columns }: PeriodicTool) {
   server.registerTool(
     name,
     { title, description, inputSchema: periodicParams, annotations },
@@ -51,234 +44,210 @@ function registerPeriodicTool(
   );
 }
 
-export function registerDisclosureTools(server: McpServer) {
+export interface PeriodicTool {
+  name: string;
+  title: string;
+  description: string;
+  endpoint: string;
+  columns: TableColumn[] | ((items: Array<Record<string, unknown>>, title: string) => string);
+}
+
+/**
+ * Endpoint and field names are checked against DART's published spec by
+ * scripts/test-dart-spec.ts: a wrong name doesn't fail at runtime, it renders "-".
+ */
+export const PERIODIC_TOOLS: PeriodicTool[] = [
   // --- Shareholders ---
-  registerPeriodicTool(server,
-    "opendart_largest_shareholder", "최대주주 현황 (Largest Shareholder)",
-    "Get largest shareholder status including name, ownership ratio, and relationship.\nArgs: corp_code, bsns_year, reprt_code",
-    "hyslrSttus",
-    [{ key: "nm", label: "성명" }, { key: "relate", label: "관계" }, { key: "stock_knd", label: "주식종류" },
-     { key: "bsis_posesn_stock_co", label: "기초주식수" }, { key: "trmend_posesn_stock_co", label: "기말주식수" },
-     { key: "trmend_posesn_stock_qota_rt", label: "지분율(%)" }]
-  );
+  {
+    name: "opendart_largest_shareholder", title: "최대주주 현황 (Largest Shareholder)",
+    description: "Get largest shareholder status including name, ownership ratio, and relationship.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "hyslrSttus",
+    columns: [{ key: "nm", label: "성명" }, { key: "relate", label: "관계" }, { key: "stock_knd", label: "주식종류" }, { key: "bsis_posesn_stock_co", label: "기초주식수" }, { key: "trmend_posesn_stock_co", label: "기말주식수" }, { key: "trmend_posesn_stock_qota_rt", label: "지분율(%)" }],
+  },
 
-  registerPeriodicTool(server,
-    "opendart_largest_shareholder_change", "최대주주 변동 (Shareholder Change)",
-    "Get changes in the largest shareholder.\nArgs: corp_code, bsns_year, reprt_code",
-    "hyslrChgSttus",
-    [{ key: "change_on", label: "변동일" }, { key: "mxmm_shrholdr_nm", label: "최대주주명" },
-     { key: "posesn_stock_co", label: "소유주식수" }, { key: "qota_rt", label: "지분율(%)" },
-     { key: "change_cause", label: "변동사유" }]
-  );
+  {
+    name: "opendart_largest_shareholder_change", title: "최대주주 변동 (Shareholder Change)",
+    description: "Get changes in the largest shareholder.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "hyslrChgSttus",
+    columns: [{ key: "change_on", label: "변동일" }, { key: "mxmm_shrholdr_nm", label: "최대주주명" }, { key: "posesn_stock_co", label: "소유주식수" }, { key: "qota_rt", label: "지분율(%)" }, { key: "change_cause", label: "변동사유" }],
+  },
 
-  registerPeriodicTool(server,
-    "opendart_minority_shareholder", "소액주주 현황 (Minority Shareholder)",
-    "Get minority/small shareholder status.\nArgs: corp_code, bsns_year, reprt_code",
-    "mrhlSttus",
-    [{ key: "se", label: "구분" }, { key: "shrholdr_co", label: "주주수" },
-     { key: "shrholdr_tot_co", label: "전체주주수" }, { key: "shrholdr_rate", label: "비율(%)" },
-     { key: "hold_stock_co", label: "보유주식수" }, { key: "stock_tot_co", label: "발행주식총수" },
-     { key: "hold_stock_rate", label: "보유비율(%)" }]
-  );
+  {
+    name: "opendart_minority_shareholder", title: "소액주주 현황 (Minority Shareholder)",
+    description: "Get minority/small shareholder status.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "mrhlSttus",
+    columns: [{ key: "se", label: "구분" }, { key: "shrholdr_co", label: "주주수" }, { key: "shrholdr_tot_co", label: "전체주주수" }, { key: "shrholdr_rate", label: "비율(%)" }, { key: "hold_stock_co", label: "보유주식수" }, { key: "stock_tot_co", label: "발행주식총수" }, { key: "hold_stock_rate", label: "보유비율(%)" }],
+  },
 
   // --- Executives & Employees ---
-  registerPeriodicTool(server,
-    "opendart_executive_status", "임원 현황 (Executive Status)",
-    "Get executive/director roster with positions and compensation.\nArgs: corp_code, bsns_year, reprt_code",
-    "exctvSttus",
-    [{ key: "nm", label: "성명" }, { key: "sexdstn", label: "성별" }, { key: "birth_ym", label: "출생년월" },
-     { key: "ofcps", label: "직위" }, { key: "rgist_exctv_at", label: "등기여부" },
-     { key: "fte_at", label: "상근여부" }, { key: "chrg_job", label: "담당업무" }]
-  );
+  {
+    name: "opendart_executive_status", title: "임원 현황 (Executive Status)",
+    description: "Get executive/director roster with positions and compensation.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "exctvSttus",
+    columns: [{ key: "nm", label: "성명" }, { key: "sexdstn", label: "성별" }, { key: "birth_ym", label: "출생년월" }, { key: "ofcps", label: "직위" }, { key: "rgist_exctv_at", label: "등기여부" }, { key: "fte_at", label: "상근여부" }, { key: "chrg_job", label: "담당업무" }],
+  },
 
-  registerPeriodicTool(server,
-    "opendart_employee_status", "직원 현황 (Employee Status)",
-    "Get employee headcount, average tenure, and average salary.\nArgs: corp_code, bsns_year, reprt_code",
-    "empSttus",
-    [{ key: "fo_bbm", label: "사업부문" }, { key: "sexdstn", label: "성별" },
-     { key: "reform_bfe_emp_co_rgllbr", label: "정규직" }, { key: "reform_bfe_emp_co_cnttk", label: "계약직" },
-     { key: "rgllbr_co", label: "합계" }, { key: "avrg_cnwk_sdytrn", label: "평균근속(년)" },
-     { key: "jan_salary_am", label: "연간급여총액" }, { key: "sm_avrg_salary_am", label: "1인평균급여" }]
-  );
+  {
+    name: "opendart_employee_status", title: "직원 현황 (Employee Status)",
+    description: "Get employee headcount, average tenure, and average salary.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "empSttus",
+    columns: [{ key: "fo_bbm", label: "사업부문" }, { key: "sexdstn", label: "성별" }, { key: "rgllbr_co", label: "정규직" }, { key: "cnttk_co", label: "계약직" }, { key: "sm", label: "합계" }, { key: "avrg_cnwk_sdytrn", label: "평균근속(년)" }, { key: "fyer_salary_totamt", label: "연간급여총액" }, { key: "jan_salary_am", label: "1인평균급여" }, { key: "rm", label: "비고" }],
+  },
 
-  registerPeriodicTool(server,
-    "opendart_outside_director", "사외이사 현황 (Outside Director Status)",
-    "Get independent/outside director information and changes.\nArgs: corp_code, bsns_year, reprt_code",
-    "outcmpnyDrctrNdChangeSttus",
-    [{ key: "nm", label: "성명" }, { key: "main_career", label: "주요경력" },
-     { key: "chrg_job", label: "담당업무" }, { key: "maxmm_shrholdr_relate", label: "최대주주관계" }]
-  );
+  {
+    name: "opendart_outside_director", title: "사외이사 현황 (Outside Director Status)",
+    description: "Get board size and outside-director headcount with appointments, dismissals and resignations. 개인별 명단은 opendart_executive_status.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "outcmpnyDrctrNdChangeSttus",
+    columns: [{ key: "drctr_co", label: "이사 수" }, { key: "otcmp_drctr_co", label: "사외이사 수" }, { key: "apnt", label: "선임" }, { key: "rlsofc", label: "해임" }, { key: "mdstrm_resig", label: "중도퇴임" }],
+  },
 
   // --- Compensation ---
-  registerPeriodicTool(server,
-    "opendart_individual_compensation", "이사/감사 개인별 보수 (Individual Compensation)",
-    "Get director and auditor individual compensation.\nArgs: corp_code, bsns_year, reprt_code",
-    "hmvAuditIndvdlBySttus",
-    [{ key: "nm", label: "성명" }, { key: "ofcps", label: "직위" },
-     { key: "mendng_totamt", label: "보수총액" }, { key: "mendng_totamt_ct_incls_mendng", label: "근로소득포함" }]
-  );
+  {
+    name: "opendart_individual_compensation", title: "이사/감사 개인별 보수 (Individual Compensation)",
+    description: "Get director and auditor individual compensation.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "hmvAuditIndvdlBySttus",
+    columns: [{ key: "nm", label: "성명" }, { key: "ofcps", label: "직위" }, { key: "mendng_totamt", label: "보수총액" }, { key: "mendng_totamt_ct_incls_mendng", label: "보수총액에 포함되지 않은 보수" }],
+  },
 
-  registerPeriodicTool(server,
-    "opendart_total_compensation", "이사/감사 전체 보수 (Total Compensation)",
-    "Get aggregate director and auditor compensation.\nArgs: corp_code, bsns_year, reprt_code",
-    "hmvAuditAllSttus",
-    [{ key: "se", label: "구분" }, { key: "nmpr", label: "인원수" },
-     { key: "mendng_totamt", label: "보수총액" }, { key: "jan_avrg_mendng_am", label: "1인당평균보수" }]
-  );
+  {
+    name: "opendart_total_compensation", title: "이사/감사 전체 보수 (Total Compensation)",
+    description: "Get aggregate director and auditor compensation.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "hmvAuditAllSttus",
+    columns: [{ key: "nmpr", label: "인원수" }, { key: "mendng_totamt", label: "보수총액" }, { key: "jan_avrg_mendng_am", label: "1인당평균보수" }, { key: "rm", label: "비고" }],
+  },
 
-  registerPeriodicTool(server,
-    "opendart_top5_compensation", "보수 상위 5인 (Top 5 Compensation)",
-    "Get individual compensation for top 5 highest-paid executives (500M+ KRW).\nArgs: corp_code, bsns_year, reprt_code",
-    "indvdlByPay",
-    [{ key: "nm", label: "성명" }, { key: "ofcps", label: "직위" }, { key: "mendng_totamt", label: "보수총액" },
-     { key: "mendng_totamt_ct_incls_mendng", label: "근로소득포함" }]
-  );
+  {
+    name: "opendart_top5_compensation", title: "보수 상위 5인 (Top 5 Compensation)",
+    description: "Get individual compensation for top 5 highest-paid executives (500M+ KRW).\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "indvdlByPay",
+    columns: [{ key: "nm", label: "성명" }, { key: "ofcps", label: "직위" }, { key: "mendng_totamt", label: "보수총액" }, { key: "mendng_totamt_ct_incls_mendng", label: "보수총액에 포함되지 않은 보수" }],
+  },
 
-  registerPeriodicTool(server,
-    "opendart_unregistered_exec_compensation", "미등기임원 보수 (Unregistered Exec Compensation)",
-    "Get unregistered executive compensation.\nArgs: corp_code, bsns_year, reprt_code",
-    "unrstExctvMendngSttus",
-    [{ key: "se", label: "구분" }, { key: "nmpr", label: "인원수" },
-     { key: "mendng_totamt", label: "보수총액" }, { key: "jan_avrg_mendng_am", label: "1인당평균보수" }]
-  );
+  {
+    name: "opendart_unregistered_exec_compensation", title: "미등기임원 보수 (Unregistered Exec Compensation)",
+    description: "Get unregistered executive compensation.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "unrstExctvMendngSttus",
+    columns: [{ key: "se", label: "구분" }, { key: "nmpr", label: "인원수" }, { key: "fyer_salary_totamt", label: "연간급여총액" }, { key: "jan_salary_am", label: "1인평균급여" }, { key: "rm", label: "비고" }],
+  },
 
-  registerPeriodicTool(server,
-    "opendart_compensation_approval", "보수 승인 총액 (Compensation Approval)",
-    "Get approved compensation total amounts.\nArgs: corp_code, bsns_year, reprt_code",
-    "mendngSttus",
-    [{ key: "se", label: "구분" }, { key: "nmpr", label: "인원수" },
-     { key: "jan_avrg_mendng_am", label: "1인당평균보수" }, { key: "mendng_totamt", label: "보수총액" }]
-  );
+  {
+    name: "opendart_compensation_approval", title: "보수 승인 총액 (Compensation Approval)",
+    description: "Get approved compensation total amounts.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "drctrAdtAllMendngSttusGmtsckConfmAmount",
+    columns: [{ key: "se", label: "구분" }, { key: "nmpr", label: "인원수" }, { key: "gmtsck_confm_amount", label: "주주총회 승인금액" }, { key: "rm", label: "비고" }],
+  },
 
   // --- Shares & Treasury ---
-  registerPeriodicTool(server,
-    "opendart_total_shares", "주식 총수 (Total Shares)",
-    "Get share counts by class (보통주·우선주·합계): 발행할 주식의 총수(authorized, isu_stock_totqy), 발행주식의 총수(issued, istc_totqy), 자기주식수(tesstk_co), 유통주식수(distb_stock_co).\n시가총액·주당 지표에는 '발행주식의 총수'를 쓸 것 — '발행할 주식의 총수'는 정관상 수권주식수다.\n합계는 원문 값 그대로이며, 보통+우선과 다르면 비고에 '원문 합계 불일치'.\nArgs: corp_code, bsns_year, reprt_code",
-    "stockTotqySttus",
-    formatTotalSharesMd
-  );
+  {
+    name: "opendart_total_shares", title: "주식 총수 (Total Shares)",
+    description: "Get share counts by class (보통주·우선주·합계): 발행할 주식의 총수(authorized, isu_stock_totqy), 발행주식의 총수(issued, istc_totqy), 자기주식수(tesstk_co), 유통주식수(distb_stock_co).\n시가총액·주당 지표에는 '발행주식의 총수'를 쓸 것 — '발행할 주식의 총수'는 정관상 수권주식수다.\n합계는 원문 값 그대로이며, 보통+우선과 다르면 비고에 '원문 합계 불일치'.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "stockTotqySttus",
+    columns: formatTotalSharesMd,
+  },
 
-  registerPeriodicTool(server,
-    "opendart_stock_issuance_status", "증자/감자 현황 (Stock Issuance Status)",
-    "Get capital increase/decrease details.\nArgs: corp_code, bsns_year, reprt_code",
-    "irdsSttus",
-    [{ key: "isu_dcrs_de", label: "변동일" }, { key: "isu_dcrs_stle", label: "발행/감소형태" },
-     { key: "isu_dcrs_stock_knd", label: "주식종류" }, { key: "isu_dcrs_qy", label: "수량" },
-     { key: "isu_dcrs_mstvdv_fval_amount", label: "액면가총액" }, { key: "isu_dcrs_mstvdv_amount", label: "발행가총액" }]
-  );
+  {
+    name: "opendart_stock_issuance_status", title: "증자/감자 현황 (Stock Issuance Status)",
+    description: "Get capital increase/decrease details.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "irdsSttus",
+    columns: [{ key: "isu_dcrs_de", label: "변동일" }, { key: "isu_dcrs_stle", label: "발행/감소형태" }, { key: "isu_dcrs_stock_knd", label: "주식종류" }, { key: "isu_dcrs_qy", label: "수량" }, { key: "isu_dcrs_mstvdv_fval_amount", label: "주당 액면가액" }, { key: "isu_dcrs_mstvdv_amount", label: "주당 가액" }],
+  },
 
-  registerPeriodicTool(server,
-    "opendart_treasury_stock", "자기주식 (Treasury Stock)",
-    "Get treasury stock acquisition and disposal status.\nArgs: corp_code, bsns_year, reprt_code",
-    "tesstkAcqsDspsSttus",
-    [{ key: "acqs_mth1", label: "취득방법" }, { key: "stock_knd", label: "주식종류" },
-     { key: "bsis_qy", label: "기초수량" }, { key: "change_qy_acqs", label: "취득수량" },
-     { key: "change_qy_dsps", label: "처분수량" }, { key: "change_qy_incnr", label: "소각수량" },
-     { key: "trmend_qy", label: "기말수량" }]
-  );
+  {
+    name: "opendart_treasury_stock", title: "자기주식 (Treasury Stock)",
+    description: "Get treasury stock acquisition and disposal status.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "tesstkAcqsDspsSttus",
+    columns: [{ key: "acqs_mth1", label: "취득방법" }, { key: "stock_knd", label: "주식종류" }, { key: "bsis_qy", label: "기초수량" }, { key: "change_qy_acqs", label: "취득수량" }, { key: "change_qy_dsps", label: "처분수량" }, { key: "change_qy_incnr", label: "소각수량" }, { key: "trmend_qy", label: "기말수량" }],
+  },
 
   // --- Audit ---
-  registerPeriodicTool(server,
-    "opendart_auditor_opinion", "감사인/감사의견 (Auditor Opinion)",
-    "Get external auditor name and audit opinion.\nArgs: corp_code, bsns_year, reprt_code",
-    "accnutAdtorNmNdAdtOpinion",
-    [{ key: "bsns_year", label: "사업연도" }, { key: "adtor", label: "감사인" },
-     { key: "adt_opinion", label: "감사의견" }, { key: "adt_reprt_spcmnt_matter", label: "특기사항" }]
-  );
+  {
+    name: "opendart_auditor_opinion", title: "감사인/감사의견 (Auditor Opinion)",
+    description: "Get external auditor name and audit opinion.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "accnutAdtorNmNdAdtOpinion",
+    columns: [{ key: "bsns_year", label: "사업연도" }, { key: "adtor", label: "감사인" }, { key: "adt_opinion", label: "감사의견" }, { key: "adt_reprt_spcmnt_matter", label: "특기사항" }, { key: "emphs_matter", label: "강조사항" }, { key: "core_adt_matter", label: "핵심감사사항" }],
+  },
 
-  registerPeriodicTool(server,
-    "opendart_audit_service_contract", "회계감사 계약 (Audit Service Contract)",
-    "Get audit service engagement status.\nArgs: corp_code, bsns_year, reprt_code",
-    "adtServiCntrctSttus",
-    [{ key: "bsns_year", label: "사업연도" }, { key: "adtor", label: "감사인" },
-     { key: "cntrct_de", label: "계약일" }, { key: "cntrct_pd", label: "계약기간" },
-     { key: "mendng", label: "보수" }, { key: "bitime", label: "투입시간" }]
-  );
+  {
+    name: "opendart_audit_service_contract", title: "회계감사 계약 (Audit Service Contract)",
+    description: "Get audit service engagement status.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "adtServcCnclsSttus",
+    columns: [{ key: "bsns_year", label: "사업연도" }, { key: "adtor", label: "감사인" }, { key: "cn", label: "내용" }, { key: "mendng", label: "보수" }, { key: "tot_reqre_time", label: "총소요시간" }, { key: "adt_cntrct_dtls_mendng", label: "계약 보수" }, { key: "adt_cntrct_dtls_time", label: "계약 시간" }, { key: "real_exc_dtls_mendng", label: "실제 보수" }, { key: "real_exc_dtls_time", label: "실제 시간" }],
+  },
 
-  registerPeriodicTool(server,
-    "opendart_non_audit_service", "비감사 서비스 (Non-Audit Service)",
-    "Get non-audit service engagement details.\nArgs: corp_code, bsns_year, reprt_code",
-    "nadtServiCntrctSttus",
-    [{ key: "bsns_year", label: "사업연도" }, { key: "adtor", label: "감사인" },
-     { key: "cntrct_cn", label: "계약내용" }, { key: "cntrct_pd", label: "계약기간" },
-     { key: "mendng", label: "보수" }]
-  );
+  {
+    name: "opendart_non_audit_service", title: "비감사 서비스 (Non-Audit Service)",
+    description: "Get non-audit service engagement details.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "accnutAdtorNonAdtServcCnclsSttus",
+    columns: [{ key: "bsns_year", label: "사업연도" }, { key: "cntrct_cncls_de", label: "계약체결일" }, { key: "servc_cn", label: "용역내용" }, { key: "servc_exc_pd", label: "수행기간" }, { key: "servc_mendng", label: "보수" }, { key: "rm", label: "비고" }],
+  },
 
   // --- Investments ---
-  registerPeriodicTool(server,
-    "opendart_investment_in_others", "타법인 출자 현황 (Investment in Others)",
-    "Get investments in other corporations.\nArgs: corp_code, bsns_year, reprt_code",
-    "otrCprInvstmntSttus",
-    [{ key: "inv_prm", label: "법인명" }, { key: "frst_acqs_de", label: "최초취득일" },
-     { key: "invstmnt_purps", label: "출자목적" }, { key: "frst_acqs_amount", label: "최초취득금액" },
-     { key: "bsis_blce_qy", label: "기초잔액수량" }, { key: "trmend_blce_qy", label: "기말잔액수량" },
-     { key: "trmend_blce_qota_rt", label: "기말지분율(%)" }]
-  );
+  {
+    name: "opendart_investment_in_others", title: "타법인 출자 현황 (Investment in Others)",
+    description: "Get investments in other corporations.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "otrCprInvstmntSttus",
+    columns: [{ key: "inv_prm", label: "법인명" }, { key: "frst_acqs_de", label: "최초취득일" }, { key: "invstmnt_purps", label: "출자목적" }, { key: "frst_acqs_amount", label: "최초취득금액" }, { key: "bsis_blce_qy", label: "기초잔액수량" }, { key: "trmend_blce_qy", label: "기말잔액수량" }, { key: "trmend_blce_qota_rt", label: "기말지분율(%)" }],
+  },
 
   // --- Debt Securities ---
-  registerPeriodicTool(server,
-    "opendart_debt_securities", "채무증권 발행실적 (Debt Securities Issued)",
-    "Get debt security issuance records.\nArgs: corp_code, bsns_year, reprt_code",
-    "detScritsIsuAcmslt",
-    [{ key: "se", label: "구분" }, { key: "isu_de", label: "발행일" },
-     { key: "isu_fta", label: "발행총액" }, { key: "isu_rate", label: "이율" },
-     { key: "nrdmp_de", label: "상환일" }]
-  );
+  {
+    name: "opendart_debt_securities", title: "채무증권 발행실적 (Debt Securities Issued)",
+    description: "Get debt security issuance records.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "detScritsIsuAcmslt",
+    columns: [{ key: "isu_cmpny", label: "발행회사" }, { key: "scrits_knd_nm", label: "증권종류" }, { key: "isu_mth_nm", label: "발행방법" }, { key: "isu_de", label: "발행일" }, { key: "facvalu_totamt", label: "권면총액" }, { key: "intrt", label: "이자율" }, { key: "evl_grad_instt", label: "평가등급" }, { key: "mtd", label: "만기일" }, { key: "repy_at", label: "상환여부" }, { key: "mngt_cmpny", label: "주관회사" }],
+  },
 
-  registerPeriodicTool(server,
-    "opendart_commercial_paper", "기업어음 잔액 (Commercial Paper Balance)",
-    "Get corporate note outstanding balance.\nArgs: corp_code, bsns_year, reprt_code",
-    "entrprsBilScritsNrdmpBlce",
-    [{ key: "se", label: "구분" }, { key: "isu_de", label: "발행일" },
-     { key: "isu_fta", label: "발행총액" }, { key: "nrdmp_blce", label: "미상환잔액" }]
-  );
+  {
+    name: "opendart_commercial_paper", title: "기업어음 잔액 (Commercial Paper Balance)",
+    description: "Get corporate note outstanding balance.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "entrprsBilScritsNrdmpBlce",
+    columns: [{ key: "remndr_exprtn1", label: "구분" }, { key: "remndr_exprtn2", label: "발행방법" }, { key: "sm", label: "합계" }, { key: "de10_below", label: "10일 이하" }, { key: "de10_excess_de30_below", label: "10~30일" }, { key: "de30_excess_de90_below", label: "30~90일" }, { key: "de90_excess_de180_below", label: "90~180일" }, { key: "de180_excess_yy1_below", label: "180일~1년" }, { key: "yy1_excess_yy2_below", label: "1~2년" }, { key: "yy2_excess_yy3_below", label: "2~3년" }, { key: "yy3_excess", label: "3년 초과" }],
+  },
 
-  registerPeriodicTool(server,
-    "opendart_short_term_bond", "단기사채 잔액 (Short-term Bond Balance)",
-    "Get short-term bond outstanding balance.\nArgs: corp_code, bsns_year, reprt_code",
-    "srtpdPsndbtNrdmpBlce",
-    [{ key: "se", label: "구분" }, { key: "isu_de", label: "발행일" },
-     { key: "isu_fta", label: "발행총액" }, { key: "nrdmp_blce", label: "미상환잔액" }]
-  );
+  {
+    name: "opendart_short_term_bond", title: "단기사채 잔액 (Short-term Bond Balance)",
+    description: "Get short-term bond outstanding balance.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "srtpdPsndbtNrdmpBlce",
+    columns: [{ key: "remndr_exprtn1", label: "구분" }, { key: "remndr_exprtn2", label: "발행방법" }, { key: "sm", label: "합계" }, { key: "de10_below", label: "10일 이하" }, { key: "de10_excess_de30_below", label: "10~30일" }, { key: "de30_excess_de90_below", label: "30~90일" }, { key: "de90_excess_de180_below", label: "90~180일" }, { key: "de180_excess_yy1_below", label: "180일~1년" }, { key: "isu_lmt", label: "발행한도" }, { key: "remndr_lmt", label: "잔여한도" }],
+  },
 
-  registerPeriodicTool(server,
-    "opendart_corporate_bond", "회사채 잔액 (Corporate Bond Balance)",
-    "Get corporate bond outstanding balance.\nArgs: corp_code, bsns_year, reprt_code",
-    "cprndNrdmpBlce",
-    [{ key: "se", label: "구분" }, { key: "isu_de", label: "발행일" },
-     { key: "isu_fta", label: "발행총액" }, { key: "nrdmp_blce", label: "미상환잔액" }]
-  );
+  {
+    name: "opendart_corporate_bond", title: "회사채 잔액 (Corporate Bond Balance)",
+    description: "Get corporate bond outstanding balance.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "cprndNrdmpBlce",
+    columns: [{ key: "remndr_exprtn1", label: "구분" }, { key: "remndr_exprtn2", label: "발행방법" }, { key: "sm", label: "합계" }, { key: "yy1_below", label: "1년 이하" }, { key: "yy1_excess_yy2_below", label: "1~2년" }, { key: "yy2_excess_yy3_below", label: "2~3년" }, { key: "yy3_excess_yy4_below", label: "3~4년" }, { key: "yy4_excess_yy5_below", label: "4~5년" }, { key: "yy5_excess_yy10_below", label: "5~10년" }, { key: "yy10_excess", label: "10년 초과" }],
+  },
 
-  registerPeriodicTool(server,
-    "opendart_new_capital_securities", "신종자본증권 잔액 (New Capital Securities Balance)",
-    "Get hybrid security outstanding balance.\nArgs: corp_code, bsns_year, reprt_code",
-    "nwCptlScritsNrdmpBlce",
-    [{ key: "se", label: "구분" }, { key: "isu_de", label: "발행일" },
-     { key: "isu_fta", label: "발행총액" }, { key: "nrdmp_blce", label: "미상환잔액" }]
-  );
+  {
+    name: "opendart_new_capital_securities", title: "신종자본증권 잔액 (New Capital Securities Balance)",
+    description: "Get hybrid security outstanding balance.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "newCaplScritsNrdmpBlce",
+    columns: [{ key: "remndr_exprtn1", label: "구분" }, { key: "remndr_exprtn2", label: "발행방법" }, { key: "sm", label: "합계" }, { key: "yy1_below", label: "1년 이하" }, { key: "yy1_excess_yy5_below", label: "1~5년" }, { key: "yy5_excess_yy10_below", label: "5~10년" }, { key: "yy10_excess_yy15_below", label: "10~15년" }, { key: "yy15_excess_yy20_below", label: "15~20년" }, { key: "yy20_excess_yy30_below", label: "20~30년" }, { key: "yy30_excess", label: "30년 초과" }],
+  },
 
-  registerPeriodicTool(server,
-    "opendart_contingent_capital", "조건부자본증권 잔액 (Contingent Capital Balance)",
-    "Get contingent capital security outstanding balance.\nArgs: corp_code, bsns_year, reprt_code",
-    "wdCocobdNrdmpBlce",
-    [{ key: "se", label: "구분" }, { key: "isu_de", label: "발행일" },
-     { key: "isu_fta", label: "발행총액" }, { key: "nrdmp_blce", label: "미상환잔액" }]
-  );
+  {
+    name: "opendart_contingent_capital", title: "조건부자본증권 잔액 (Contingent Capital Balance)",
+    description: "Get contingent capital security outstanding balance.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "cndlCaplScritsNrdmpBlce",
+    columns: [{ key: "remndr_exprtn1", label: "구분" }, { key: "remndr_exprtn2", label: "발행방법" }, { key: "sm", label: "합계" }, { key: "yy1_below", label: "1년 이하" }, { key: "yy1_excess_yy2_below", label: "1~2년" }, { key: "yy2_excess_yy3_below", label: "2~3년" }, { key: "yy3_excess_yy4_below", label: "3~4년" }, { key: "yy4_excess_yy5_below", label: "4~5년" }, { key: "yy5_excess_yy10_below", label: "5~10년" }, { key: "yy10_excess_yy20_below", label: "10~20년" }, { key: "yy20_excess_yy30_below", label: "20~30년" }, { key: "yy30_excess", label: "30년 초과" }],
+  },
 
   // --- Fund Usage ---
-  registerPeriodicTool(server,
-    "opendart_public_offering_fund", "공모자금 사용내역 (Public Offering Fund Usage)",
-    "Get public offering proceeds usage details.\nArgs: corp_code, bsns_year, reprt_code",
-    "pifndUseDtls",
-    [{ key: "se", label: "구분" }, { key: "thstrm", label: "당기" },
-     { key: "frmtrm", label: "전기" }]
-  );
+  {
+    name: "opendart_public_offering_fund", title: "공모자금 사용내역 (Public Offering Fund Usage)",
+    description: "Get public offering proceeds usage details.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "pssrpCptalUseDtls",
+    columns: [{ key: "se_nm", label: "구분" }, { key: "tm", label: "회차" }, { key: "pay_de", label: "납입일" }, { key: "pay_amount", label: "납입금액" }, { key: "rs_cptal_use_plan_useprps", label: "계획 용도" }, { key: "rs_cptal_use_plan_prcure_amount", label: "계획 금액" }, { key: "real_cptal_use_dtls_cn", label: "실제 사용내용" }, { key: "real_cptal_use_dtls_amount", label: "실제 사용금액" }, { key: "dffrnc_occrrnc_resn", label: "차이 사유" }],
+  },
 
-  registerPeriodicTool(server,
-    "opendart_private_placement_fund", "사모자금 사용내역 (Private Placement Fund Usage)",
-    "Get private placement proceeds usage details.\nArgs: corp_code, bsns_year, reprt_code",
-    "prfdUseDtls",
-    [{ key: "se", label: "구분" }, { key: "thstrm", label: "당기" },
-     { key: "frmtrm", label: "전기" }]
-  );
+  {
+    name: "opendart_private_placement_fund", title: "사모자금 사용내역 (Private Placement Fund Usage)",
+    description: "Get private placement proceeds usage details.\nArgs: corp_code, bsns_year, reprt_code",
+    endpoint: "prvsrpCptalUseDtls",
+    columns: [{ key: "se_nm", label: "구분" }, { key: "tm", label: "회차" }, { key: "pay_de", label: "납입일" }, { key: "pay_amount", label: "납입금액" }, { key: "mtrpt_cptal_use_plan_useprps", label: "계획 용도" }, { key: "mtrpt_cptal_use_plan_prcure_amount", label: "계획 금액" }, { key: "real_cptal_use_dtls_cn", label: "실제 사용내용" }, { key: "real_cptal_use_dtls_amount", label: "실제 사용금액" }, { key: "dffrnc_occrrnc_resn", label: "차이 사유" }],
+  },
+];
+
+export function registerDisclosureTools(server: McpServer) {
+  for (const t of PERIODIC_TOOLS) registerPeriodicTool(server, t);
 }

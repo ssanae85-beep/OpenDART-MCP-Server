@@ -1,7 +1,7 @@
 import type { CorpCodeEntry } from "./types";
 import {
   isChosungOnly,
-  matchChosung,
+  extractChosung,
   resolveAbbreviation,
   levenshtein,
 } from "./korean-search";
@@ -66,60 +66,21 @@ export async function searchCompanies(
     (/^\d{1,8}$/.test(q) ? c.byCorpCode.get(q.padStart(8, "0")) : undefined);
   if (byCode) return [byCode];
 
-  // 3. Abbreviation match (삼전 → 삼성전자)
-  const abbrNames = resolveAbbreviation(q);
-  if (abbrNames.length > 0) {
-    const abbrResults: CorpCodeEntry[] = [];
-    for (const entry of c.entries) {
-      for (const abbrName of abbrNames) {
-        if (entry.corp_name === abbrName || entry.corp_name.includes(abbrName)) {
-          abbrResults.push(entry);
-        }
-      }
-      if (abbrResults.length >= limit) break;
-    }
-    if (abbrResults.length > 0) return sortByListed(abbrResults).slice(0, limit);
-  }
+  const norm = (t: string) => t.toLowerCase().replace(/\s/g, "");
 
-  // 4. Chosung search (ㅎㄷㅈㄷㅊ → 현대자동차)
+  // 3. Chosung search (ㅎㄷㅈㄷㅊ → 현대자동차)
   if (isChosungOnly(q)) {
-    const chosungResults: CorpCodeEntry[] = [];
-    for (const entry of c.entries) {
-      if (matchChosung(entry.corp_name, q)) {
-        chosungResults.push(entry);
-      }
-      if (chosungResults.length >= limit * 3) break;
-    }
-    return sortByListed(chosungResults).slice(0, limit);
+    return rankByName(c.entries, [q], (name) => extractChosung(name).replace(/\s/g, ""), limit);
   }
 
-  // 5. Standard text search: exact > prefix > contains
-  const qLower = q.toLowerCase().replace(/\s/g, "");
-  const exactMatches: CorpCodeEntry[] = [];
-  const prefixMatches: CorpCodeEntry[] = [];
-  const containsMatches: CorpCodeEntry[] = [];
+  // 4. Name search, with an abbreviation's full names (삼전 → 삼성전자) tried
+  // ahead of the literal text
+  const qLower = norm(q);
+  const terms = [...new Set([...resolveAbbreviation(q).map(norm), qLower])];
+  const textResults = rankByName(c.entries, terms, norm, limit);
+  if (textResults.length > 0) return textResults;
 
-  for (const entry of c.entries) {
-    const name = entry.corp_name.toLowerCase().replace(/\s/g, "");
-    if (name === qLower) {
-      exactMatches.push(entry);
-    } else if (name.startsWith(qLower)) {
-      prefixMatches.push(entry);
-    } else if (name.includes(qLower)) {
-      containsMatches.push(entry);
-    }
-
-    if (exactMatches.length + prefixMatches.length + containsMatches.length >= limit * 3) {
-      break;
-    }
-  }
-
-  const textResults = [...exactMatches, ...prefixMatches, ...containsMatches];
-  if (textResults.length > 0) {
-    return sortByListed(textResults).slice(0, limit);
-  }
-
-  // 6. Levenshtein distance fallback (typo tolerance, only for listed companies)
+  // 5. Levenshtein distance fallback (typo tolerance, only for listed companies)
   if (q.length >= 2) {
     const fuzzyResults: Array<{ entry: CorpCodeEntry; dist: number }> = [];
     for (const entry of c.entries) {
@@ -141,12 +102,30 @@ export async function searchCompanies(
   return [];
 }
 
-function sortByListed(entries: CorpCodeEntry[]): CorpCodeEntry[] {
-  return entries.sort((a, b) => {
-    const aListed = a.stock_code ? 0 : 1;
-    const bListed = b.stock_code ? 0 : 1;
-    return aListed - bListed;
-  });
+/**
+ * Best name matches over ALL entries. The file isn't in any useful order, so
+ * stopping once enough partial matches piled up used to drop the exact one:
+ * "카카오", "SK" and "셀트리온" never reached their own company.
+ *
+ * Order: exact name (listed first), then listed before unlisted, prefix before
+ * contains, earlier term before later, shorter name first.
+ */
+function rankByName(entries: CorpCodeEntry[], terms: string[], norm: (name: string) => string, limit: number): CorpCodeEntry[] {
+  const hits: Array<{ e: CorpCodeEntry; rank: number; len: number }> = [];
+  for (const e of entries) {
+    const name = norm(e.corp_name);
+    const unlisted = e.stock_code ? 0 : 1;
+    let best = Infinity;
+    for (let t = 0; t < terms.length; t++) {
+      const at = name.indexOf(terms[t]);
+      if (at === -1) continue;
+      const exact = name === terms[t];
+      const tier = exact ? unlisted : 2 + unlisted * 2 + (at === 0 ? 0 : 1);
+      best = Math.min(best, tier * 100 + t);
+    }
+    if (best !== Infinity) hits.push({ e, rank: best, len: name.length });
+  }
+  return hits.sort((a, b) => a.rank - b.rank || a.len - b.len).slice(0, limit).map((h) => h.e);
 }
 
 export interface ListedCorpIndex {

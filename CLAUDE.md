@@ -74,7 +74,7 @@
 재무상태표는 시점 잔액이라 누계가 없습니다. 연간 보고서(11011)도 누계 열이 없습니다.
 | 전체 재무제표 (BS/IS/CF 모든 항목) | `opendart_full_financial_statement` | |
 | 여러 회사 재무 비교 (최대 100개) | `opendart_multi_financial_accounts` | corp_code를 콤마로 구분 |
-| 수익성/안정성/성장성 지표 | `opendart_single_financial_index` | |
+| 수익성/안정성/성장성/활동성 지표 | `opendart_single_financial_index` | 연결/별도 구분 없음. idx_cl_code 생략 시 전체 |
 | 여러 종목 2국면(TTM OPM이 4분기 전 TTM 대비 상승) 성립·신규 전환 판정 | `opendart_phase2_screen` | items에 종목명·종목코드·corp_code 혼용, 최대 500 |
 | 여러 회사 지표 비교 | `opendart_multi_financial_index` | |
 | XBRL 계정 분류 체계 | `opendart_xbrl_taxonomy` | sj_div: BS1, IS1, CF1 등 |
@@ -91,7 +91,7 @@
 | 보수 상위 5인 | `opendart_top5_compensation` |
 | 이사/감사 개인별 보수 | `opendart_individual_compensation` |
 | 이사/감사 전체 보수 | `opendart_total_compensation` |
-| 사외이사 현황 | `opendart_outside_director` |
+| 이사·사외이사 수와 선임/해임 (명단은 `opendart_executive_status`) | `opendart_outside_director` |
 
 ### 주식/자본 정보
 | 상황 | 도구 |
@@ -123,6 +123,9 @@
 | 영업양도 | `opendart_business_transfer` |
 | 소송 | `opendart_lawsuit` |
 | 회생절차 | `opendart_rehabilitation` |
+
+**주식배당 결정은 전용 도구가 없습니다** (DART가 API로 제공하지 않음).
+`opendart_search_disclosure`에서 보고서명에 "주식배당"이 있는 공시를 찾아 `opendart_get_document`로 읽으세요.
 
 ### 감사/채무
 | 상황 | 도구 |

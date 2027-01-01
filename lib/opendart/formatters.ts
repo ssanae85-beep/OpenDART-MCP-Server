@@ -582,30 +582,68 @@ export function formatTotalSharesMd(items: Array<Record<string, unknown>>, title
   return lines.join("\n");
 }
 
+export interface TableColumn {
+  key: string;
+  label: string;
+  /** Read the cell some other way than row[key] */
+  get?: (row: Record<string, unknown>) => unknown;
+}
+
+const MAX_CELL_CHARS = 400;
+
+/** One table cell: line breaks and pipes in DART's text would split the row. */
+function tableCell(v: unknown): string {
+  const t = str(v).replace(/\s+/g, " ").trim();
+  if (t === "") return "-";
+  const cut = t.length > MAX_CELL_CHARS ? `${t.slice(0, MAX_CELL_CHARS)}…(잘림)` : t;
+  return cut.replace(/\|/g, "\\|");
+}
+
+function tableLines(items: Array<Record<string, unknown>>, columns: TableColumn[]): string[] {
+  return [
+    `| ${columns.map((c) => c.label).join(" | ")} |`,
+    `| ${columns.map(() => "------").join(" | ")} |`,
+    ...items.map((r) => `| ${columns.map((c) => tableCell(c.get ? c.get(r) : r[c.key])).join(" | ")} |`),
+  ];
+}
+
 export function formatGenericTableMd(
   items: Array<Record<string, unknown>>,
   title: string,
-  columns: Array<{ key: string; label: string }>
+  columns: TableColumn[]
 ): string {
   if (!items || items.length === 0) {
     return `## ${title}\nNo data available. / 데이터가 없습니다.`;
   }
+  return [`## ${title}`, "", ...tableLines(items, columns)].join("\n");
+}
 
-  const header = columns.map((c) => c.label).join(" | ");
-  const separator = columns.map(() => "------").join(" | ");
+/**
+ * 주요사항보고서·증권신고서 responses carry no rcept_dt, but the receipt number
+ * starts with the receipt date: 20261002000272 → 2026-10-02.
+ */
+export const RECEIPT_COLUMNS: TableColumn[] = [
+  { key: "rcept_no", label: "접수번호" },
+  { key: "rcept_no", label: "접수일", get: (r) => str(r.rcept_no).replace(/^(\d{4})(\d{2})(\d{2}).*$/, "$1-$2-$3") },
+];
 
-  const lines = [
-    `## ${title}`,
-    "",
-    `| ${header} |`,
-    `| ${separator} |`,
-  ];
-
-  for (const item of items) {
-    const row = columns.map((c) => String(item[c.key] ?? "-")).join(" | ");
-    lines.push(`| ${row} |`);
+/**
+ * 증권신고서 responses are group[].{title, list}, not a flat list. Each group is
+ * its own table, with the columns its rows actually fill.
+ */
+export function formatGroupedMd(
+  groups: Array<{ title?: string; list?: Array<Record<string, unknown>> }> | undefined,
+  title: string,
+  columns: TableColumn[]
+): string {
+  const filled = (groups ?? []).filter((g) => (g.list ?? []).length > 0);
+  if (filled.length === 0) return `## ${title}\nNo data available. / 데이터가 없습니다.`;
+  const has = (rows: Array<Record<string, unknown>>, k: string) => rows.some((r) => !["", "-"].includes(str(r[k]).trim()));
+  const lines = [`## ${title}`];
+  for (const g of filled) {
+    const rows = g.list!;
+    lines.push("", `### ${g.title || "기타"}`, "", ...tableLines(rows, [...RECEIPT_COLUMNS, ...columns.filter((c) => has(rows, c.key))]));
   }
-
   return lines.join("\n");
 }
 

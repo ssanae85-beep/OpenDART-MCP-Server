@@ -1,6 +1,6 @@
 import { createMcpHandler } from "mcp-handler";
 import { registerAllTools } from "@/lib/tools";
-import { setSessionApiKey } from "@/lib/opendart/client";
+import { runWithApiKey } from "@/lib/opendart/client";
 
 // Vercel function budget. vercel.json sets the same 60s; declaring it on the
 // route keeps it with the code (opendart_phase2_screen makes up to ~25 DART
@@ -22,12 +22,8 @@ const mcpHandler = createMcpHandler(
 );
 
 async function handler(req: Request) {
-  const url = new URL(req.url);
-  const apiKey = url.searchParams.get("opendart_key");
-  if (apiKey) {
-    setSessionApiKey(apiKey);
-  }
-  return mcpHandler(req);
+  const key = new URL(req.url).searchParams.get("opendart_key") ?? undefined;
+  return runWithApiKey(key, () => mcpHandler(req));
 }
 
 export { handler as GET, handler as POST, handler as DELETE };

@@ -118,7 +118,7 @@ function renderToc(bundle: DocumentBundle, entry: BundleEntry, doc: ParsedDocume
   if (doc.sections.length === 0) {
     parts.push(
       "",
-      '이 문서에서 목차(섹션 제목)를 찾지 못했습니다. mode="full"로 원문을 직접 확인하세요.',
+      '이 문서에서 목차(섹션 제목)를 찾지 못했습니다. mode="find"로 검색하거나 mode="full"로 원문을 직접 확인하세요.',
       'No section titles found. Use mode="full" to read the raw text.'
     );
     return parts.join("\n");
@@ -204,7 +204,11 @@ function renderBody(
   maxChars: number,
   hint: string
 ): string {
-  const page = paginate(body, offset, maxChars);
+  // Leave room for the header and the notice. Otherwise max_chars near the
+  // ceiling pushes the total past it, and capResponse cuts off both the tail of
+  // the window and the offset that says where to continue.
+  const room = MAX_RESPONSE_CHARS - headerText.length - hint.length - 300;
+  const page = paginate(body, offset, Math.min(maxChars, room));
 
   if (page.beyondEnd) {
     return [
@@ -343,7 +347,10 @@ Args:
 
           const result = findInDocument(doc, query!, MAX_FIND_GROUPS, within);
           const rendered = renderFind(header(entry, doc, rcept_no), query!, result, attachment);
-          return ok(truncate(rendered, cap).text);
+          const cut = truncate(rendered, cap);
+          return ok(cut.truncated
+            ? `${cut.text}\n\n---\n⚠️ 검색 결과가 ${ko(cap)}자에서 잘렸습니다. max_chars를 늘리거나 section으로 범위를 좁히세요.`
+            : cut.text);
         }
 
         if (mode === "full") {

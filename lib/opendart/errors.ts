@@ -2,6 +2,7 @@ const STATUS_MESSAGES: Record<string, { ko: string; en: string }> = {
   "000": { ko: "정상", en: "Success" },
   "010": { ko: "등록되지 않은 키입니다", en: "Unregistered API key" },
   "011": { ko: "사용할 수 없는 키입니다", en: "Disabled API key" },
+  "012": { ko: "접근할 수 없는 IP입니다", en: "IP address not allowed for this key" },
   "013": { ko: "조회된 데이터가 없습니다", en: "No data found" },
   // document.xml only. Two different causes share this code — an archive that
   // hasn't been generated yet, and one that never exists (some notice-type
@@ -17,24 +18,31 @@ const STATUS_MESSAGES: Record<string, { ko: string; en: string }> = {
     ko: "요청 제한을 초과하였습니다",
     en: "Request limit exceeded. Please wait or use your own API key.",
   },
+  "021": { ko: "조회 가능한 회사 개수를 초과하였습니다 (최대 100건)", en: "Too many companies in one request (max 100)" },
   "100": { ko: "필드의 부적절한 값입니다", en: "Invalid field value" },
+  "101": { ko: "부적절한 접근입니다", en: "Invalid endpoint or access" },
   "800": {
-    ko: "일일 요청 한도를 초과하였습니다",
-    en: "Daily request limit exceeded. Try again tomorrow or use your own API key.",
+    ko: "DART 시스템 점검으로 서비스가 중지 중입니다. 점검이 끝난 뒤 다시 시도하세요",
+    en: "OpenDART is down for maintenance. Try again later.",
   },
   "900": {
     ko: "정의되지 않은 오류가 발생하였습니다",
     en: "Undefined error occurred",
   },
+  "901": { ko: "개인정보 보유기간이 만료되어 사용할 수 없는 키입니다", en: "API key expired (account retention period)" },
 };
 
 export class OpenDartError extends Error {
   constructor(
     public statusCode: string,
     public endpoint: string,
+    /** DART's own message — it names the missing field or bad URL, so keep it */
+    public apiMessage?: string,
   ) {
-    const msgs = STATUS_MESSAGES[statusCode] || STATUS_MESSAGES["900"];
-    super(`[OpenDART ${statusCode}] ${msgs.en} / ${msgs.ko} (endpoint: ${endpoint})`);
+    const msgs = STATUS_MESSAGES[statusCode];
+    const text = msgs ? `${msgs.en} / ${msgs.ko}` : `Unknown status / 알 수 없는 오류 코드`;
+    const detail = apiMessage && !["013", "014"].includes(statusCode) ? ` — DART: ${apiMessage}` : "";
+    super(`[OpenDART ${statusCode}] ${text}${detail} (endpoint: ${endpoint})`);
     this.name = "OpenDartError";
   }
 }
@@ -73,7 +81,7 @@ export function isNoData(status: string): boolean {
 
 export function checkResponse(data: { status: string; message: string }, endpoint: string): void {
   if (data.status === "000" || data.status === "013") return;
-  throw new OpenDartError(data.status, endpoint);
+  throw new OpenDartError(data.status, endpoint, data.message);
 }
 
 export function formatApiError(error: unknown): string {

@@ -44,7 +44,7 @@ export type RC = "11013" | "11012" | "11014" | "11011";
 const RC_OF_Q: Record<number, RC> = { 1: "11013", 2: "11012", 3: "11014", 4: "11011" };
 
 export interface Amt { th: number | null; thCum: number | null; fr: number | null; frCum: number | null }
-export interface Stmt { rev?: Amt; op?: Amt }
+export interface Stmt { rev?: Amt; op?: Amt; /** KRW unless the company reports in another currency */ currency?: string }
 export interface CorpRep { CFS: Stmt; OFS: Stmt }
 /** key: `${year}-${reprt_code}` → corp_code → 계정값 */
 export type Store = Map<string, Map<string, CorpRep>>;
@@ -111,6 +111,8 @@ export interface Verdict {
   /** OPM(t−4), OPM(t), OPM(t−5), OPM(t−1) — 비율(0.1 = 10%) */
   opmBase: number | null; opm: number | null; prevOpmBase: number | null; prevOpm: number | null;
   ttmRev: number | null; ttmOp: number | null;
+  /** Set only when the amounts are not in KRW */
+  currency?: string;
   /** 결측/매출≤0, 별도 기준이면 앞에 "별도" */
   status: Status; note: string;
 }
@@ -138,6 +140,8 @@ export function judge(store: Store, corp: string, name: string, y: number, q: nu
   const v: Verdict = { ...blank, fs, note: note(""),
     opmBase: now.opmBase, opm: now.opm, prevOpmBase: before.opmBase, prevOpm: before.opm,
     ttmRev: rC.cur, ttmOp: oC.cur };
+  const cur = get(...reportsFor(y, q)[0])?.currency;
+  if (cur && cur !== "KRW") v.currency = cur;
 
   if (now.ok == null) return { ...v, status: "NA", note: note(now.note) };
   if (before.ok == null) return { ...v, status: "NA_PREV", note: note(before.note) };
@@ -148,7 +152,7 @@ export function judge(store: Store, corp: string, name: string, y: number, q: nu
 // ───────────────────────── DART I/O ─────────────────────────
 
 interface MultiAcntRow {
-  corp_code?: string; stock_code?: string; sj_div?: string; account_nm?: string; fs_div?: string;
+  corp_code?: string; stock_code?: string; sj_div?: string; account_nm?: string; fs_div?: string; currency?: string;
   thstrm_amount?: string; thstrm_add_amount?: string; frmtrm_amount?: string; frmtrm_add_amount?: string;
 }
 
@@ -171,8 +175,28 @@ async function fetchMulti(key: string, corps: string[], y: number, rc: RC, idx: 
     const rep = out.get(corp) ?? { CFS: {}, OFS: {} };
     if (!rep[fs][k]) rep[fs][k] = { th: num(it.thstrm_amount), thCum: num(it.thstrm_add_amount),
       fr: num(it.frmtrm_amount), frCum: num(it.frmtrm_add_amount) };
+    if (it.currency) rep[fs].currency = it.currency;
     out.set(corp, rep);
   }
+  return out;
+}
+
+/**
+ * Exact names → corp_code. 30 names belong to two companies — almost always a
+ * delisted one and its successor (우리금융지주, 삼성물산) — so those ask DART which
+ * is still listed (corp_cls Y/K/N). If that doesn't leave exactly one, the name
+ * stays unresolved rather than guessed.
+ */
+async function resolveNames(key: string, inputs: string[], idx: ListedCorpIndex): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  await pool([...new Set(inputs)].map((name) => async () => {
+    const codes = idx.byName.get(name) ?? [];
+    if (codes.length === 1) out.set(name, codes[0]);
+    if (codes.length < 2) return;
+    const info = await Promise.all(codes.map((corp_code) => getJson("company", { corp_code }, key)));
+    const live = codes.filter((_, i) => ["Y", "K", "N"].includes(String(info[i].corp_cls)));
+    if (live.length === 1) out.set(name, live[0]);
+  }), 4);
   return out;
 }
 
@@ -184,6 +208,8 @@ async function pool<T>(tasks: Array<() => Promise<T>>, n = 4) {
 
 // ───────────────────────── 출력 ─────────────────────────
 
+/** 두산밥캣(USD) 등 외화 공시 회사는 통화를 붙인다 — 안 붙이면 원화 억으로 읽힌다 */
+const money = (x: number | null, currency?: string) => (currency && x != null ? `${(x / 1e8).toFixed(1)} ${currency}` : eok(x));
 /** 음수는 ASCII "-" (U+2212 아님) */
 const opmPct = (x: number | null) => (x == null ? "-" : (x * 100).toFixed(1));
 const dPp = (a: number | null, b: number | null) => {
@@ -209,7 +235,7 @@ export function render(vs: Verdict[], y: number, q: number, output: "new" | "all
   lines.push("", `| 종목 | 기준 | 판정 | OPM(t−4)(%) | OPM(t)(%) | ΔOPM(%p) | TTM매출(억) | TTM영익(억) | 비고 |`,
     `|---|---|---|---|---|---|---|---|---|`);
   for (const v of rows)
-    lines.push(`| ${v.name} | ${v.fs} | ${LABEL[v.status]} | ${opmPct(v.opmBase)} | ${opmPct(v.opm)} | ${dPp(v.opmBase, v.opm)} | ${eok(v.ttmRev)} | ${eok(v.ttmOp)} | ${v.note} |`);
+    lines.push(`| ${v.name} | ${v.fs} | ${LABEL[v.status]} | ${opmPct(v.opmBase)} | ${opmPct(v.opm)} | ${dPp(v.opmBase, v.opm)} | ${money(v.ttmRev, v.currency)} | ${money(v.ttmOp, v.currency)} | ${v.note} |`);
   if (output === "new") {
     for (const s of ["NA_PREV", "NA"] as const) {
       const na = vs.filter((v) => v.status === s);
@@ -230,7 +256,7 @@ export function registerPhase2Screen(server: McpServer) {
         "여러 종목의 2국면(TTM OPM이 4분기 전 TTM 대비 상승) 성립과 신규 전환 여부를 서버에서 계산해 회사당 한 줄로 반환한다. " +
         "items에 종목명·6자리 종목코드·8자리 corp_code를 섞어 넣을 수 있다(최대 500). 원자료 재무표를 가져오지 않으므로 대량 스크리닝은 반드시 이 도구를 쓴다.",
       inputSchema: {
-        items: z.string().describe("쉼표/줄바꿈 구분. 종목명(정확 일치), 종목코드 6자리, corp_code 8자리 혼용 가능"),
+        items: z.string().describe("쉼표/줄바꿈 구분. 종목명(정확 일치), 종목코드 6자리, corp_code 8자리 혼용 가능. 이름이 겹치면 현재 상장사를 고른다"),
         year: z.number().int().describe("대상 분기의 연도 (예: 2026)"),
         quarter: z.number().int().min(1).max(4).describe("대상 분기 (1~4). 2국면은 4분기 전 TTM과 비교하고, 신규 전환은 직전 분기의 2국면 상태와 비교해 판정한다."),
         output: z.enum(["new", "all"]).default("new").describe("new=신규 전환 종목만 표로, all=전 종목"),
@@ -244,9 +270,11 @@ export function registerPhase2Screen(server: McpServer) {
         const idx = getListedCorpIndex();
 
         const corps: string[] = [], unresolved: string[] = [];
-        for (const raw of a.items.split(/[,\n]/).map((s) => s.trim()).filter(Boolean)) {
-          const c = /^\d{8}$/.test(raw) ? raw : /^[0-9A-Z]{6}$/.test(raw) ? idx.byStock.get(raw)
-            : (idx.byName.get(raw)?.length === 1 ? idx.byName.get(raw)![0] : undefined);
+        const inputs = a.items.split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
+        const byName = await resolveNames(key, inputs, idx);
+        for (const raw of inputs) {
+          // A 6-character name (SIMPAC) looks like a stock code, so fall through to names
+          const c = /^\d{8}$/.test(raw) ? raw : idx.byStock.get(raw) ?? byName.get(raw);
           if (c && idx.byCorp.has(c)) { if (!corps.includes(c)) corps.push(c); }
           else unresolved.push(raw);
         }

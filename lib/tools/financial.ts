@@ -13,6 +13,39 @@ const fsDiv = z.enum(["OFS", "CFS"]).default("CFS").describe(
   "Financial statement type: OFS=Individual, CFS=Consolidated (default)"
 );
 
+/**
+ * fnlttSinglAcnt/fnlttMultiAcnt have no fs_div parameter: they always return
+ * both 연결 and 별도. Keep the basis that was asked for, per company, falling
+ * back to the other for a company that files only one — and say so.
+ */
+export function pickFsDiv(items: Array<Record<string, unknown>>, want: string, names: Record<string, string> = {}) {
+  const corpOf = (r: Record<string, unknown>) => String(r.corp_code ?? "");
+  const have = new Set(items.filter((r) => r.fs_div === want).map(corpOf));
+  const missing = [...new Set(items.map(corpOf))].filter((c) => !have.has(c));
+  const label = want === "CFS" ? ["연결", "별도"] : ["별도", "연결"];
+  const who = missing.map((c) => names[c]).filter(Boolean).join(", ");
+  return {
+    items: items.filter((r) => r.fs_div === want || !have.has(corpOf(r))),
+    note: missing.length ? `\n\n> ${label[0]}재무제표가 없어 ${label[1]}재무제표로 표시${who ? `: ${who}` : ""}` : "",
+  };
+}
+
+/** DART's ratio groups. idx_cl_code is mandatory there, so "all" means four calls. */
+const INDEX_CLASSES = { M210000: "수익성", M220000: "안정성", M230000: "성장성", M240000: "활동성" } as const;
+const idxClass = z.enum(["M210000", "M220000", "M230000", "M240000"]).optional().describe(
+  "지표분류: M210000=수익성, M220000=안정성, M230000=성장성, M240000=활동성. 생략하면 4개 분류를 모두 조회"
+);
+const idxFsDiv = z.enum(["OFS", "CFS"]).optional().describe(
+  "무시됨: DART 재무지표 API는 연결/별도 구분을 제공하지 않는다"
+);
+
+async function fetchIndex(endpoint: string, params: Record<string, string>, cls: string | undefined, key: string) {
+  const res = await Promise.all((cls ? [cls] : Object.keys(INDEX_CLASSES)).map((idx_cl_code) => getJson(endpoint, { ...params, idx_cl_code }, key)));
+  return res.flatMap((d) => (isNoData(d.status as string) ? [] : (d.list as Array<Record<string, unknown>>) ?? []));
+}
+
+const INDEX_FS_NOTE = "\n\n> fs_div는 적용되지 않음: DART 재무지표 API는 연결/별도 구분을 제공하지 않는다";
+
 function registerFinancialTool(
   server: McpServer,
   name: string,
@@ -47,7 +80,6 @@ function registerFinancialTool(
           reprt_code: params.reprt_code as string,
         };
         if (params.fs_div) queryParams.fs_div = params.fs_div as string;
-        if (params.idx_cl_code) queryParams.idx_cl_code = params.idx_cl_code as string;
 
         const data = await getJson(endpoint, queryParams, key);
         if (isNoData(data.status as string)) {
@@ -99,11 +131,10 @@ Args:
   2015년 이전 재무 수치가 필요하면 get_document로 원문을 읽어야 한다.`,
     "fnlttSinglAcnt",
     { fs_div: fsDiv },
-    (data, context) => formatFinancialTableMd(
-      data.list as Array<Record<string, unknown>>,
-      "단일회사 주요계정 (Key Accounts)",
-      { groupByFsDiv: true, context }
-    )
+    (data, context) => {
+      const { items, note } = pickFsDiv(data.list as Array<Record<string, unknown>>, context.fs_div ?? "CFS");
+      return formatFinancialTableMd(items, "단일회사 주요계정 (Key Accounts)", { groupByFsDiv: true, context }) + note;
+    }
   );
 
   // Multi company key accounts
@@ -139,14 +170,16 @@ Args:
           corp_code: params.corp_code,
           bsns_year: params.bsns_year,
           reprt_code: params.reprt_code,
-          fs_div: params.fs_div,
         }, key);
 
         if (isNoData(data.status as string)) {
           return { content: [{ type: "text" as const, text: "No data found." }] };
         }
 
-        const items = data.list as Array<Record<string, unknown>>;
+        const all = data.list as Array<Record<string, unknown>>;
+        // fnlttMultiAcnt identifies companies by code only
+        const corpNames = getCorpNames(all.map((i) => String(i.corp_code ?? "")));
+        const { items, note } = pickFsDiv(all, params.fs_div, corpNames);
         const md = formatFinancialTableMd(items, "다중회사 주요계정 (Multi-Company Accounts)", {
           groupByFsDiv: true,
           context: {
@@ -154,10 +187,9 @@ Args:
             reprt_code: params.reprt_code,
             fs_div: params.fs_div,
           },
-          // fnlttMultiAcnt identifies companies by code only
-          corpNames: getCorpNames(items.map((i) => String(i.corp_code ?? ""))),
+          corpNames,
         });
-        return { content: [{ type: "text" as const, text: md }] };
+        return { content: [{ type: "text" as const, text: md + note }] };
       } catch (err) {
         return { content: [{ type: "text" as const, text: formatApiError(err) }], isError: true };
       }
@@ -193,11 +225,11 @@ Args:
   );
 
   // Single company financial index
-  registerFinancialTool(
-    server,
+  server.registerTool(
     "opendart_single_financial_index",
-    "주요 재무지표 (Financial Indicators)",
-    `재무비율 전용(수익성·안정성·성장성·활동성).
+    {
+      title: "주요 재무지표 (Financial Indicators)",
+      description: `재무비율 전용(수익성·안정성·성장성·활동성).
 금액이 아니라 비율을 물으면 먼저 이것을 쓴다. accounts보다 응답이 작다.
 ※ 단, 이 도구는 accounts와 달리 요청한 1개 연도만 반환한다.
   다년치가 필요하면 연도 수만큼 호출해야 하며, 사전에 호출 수를 알릴 것.
@@ -211,20 +243,37 @@ Get key financial ratios and indicators for a company.
 Returns profitability, stability, growth, and activity ratios.
 
 Args:
-  - corp_code, bsns_year, reprt_code, idx_cl_code (optional)`,
-    "fnlttSinglIndx",
-    {
-      fs_div: fsDiv,
-      idx_cl_code: z.string().optional().describe("Index class code (optional filter)"),
+  - corp_code, bsns_year, reprt_code, idx_cl_code (optional — 생략하면 전체)`,
+      inputSchema: {
+        corp_code: z.string().length(8).describe("8-digit company code"),
+        bsns_year: z.string().regex(/^\d{4}$/).describe(
+          "Fiscal year the report COVERS (YYYY). '2025년 사업보고서' → bsns_year='2025'. Do NOT subtract 1 from the year the user mentions."
+        ),
+        reprt_code: reprtCodeSchema,
+        fs_div: idxFsDiv,
+        idx_cl_code: idxClass,
+        api_key: z.string().optional().describe("Optional: your own OpenDART API key"),
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    (data) => {
-      const items = data.list as Array<Record<string, unknown>>;
-      return formatGenericTableMd(items, "주요 재무지표 (Financial Indicators)", [
-        { key: "sj_nm", label: "재무제표" },
-        { key: "idx_cl_nm", label: "지표분류" },
-        { key: "idx_nm", label: "지표명" },
-        { key: "idx_val", label: "지표값" },
-      ]);
+    async (params) => {
+      try {
+        const key = resolveApiKey(params.api_key);
+        const items = await fetchIndex("fnlttSinglIndx", {
+          corp_code: params.corp_code, bsns_year: params.bsns_year, reprt_code: params.reprt_code,
+        }, params.idx_cl_code, key);
+        if (items.length === 0) {
+          return { content: [{ type: "text" as const, text: "No data found. / 조회된 데이터가 없습니다. (fnlttSinglIndx)" }] };
+        }
+        const md = formatGenericTableMd(items, "주요 재무지표 (Financial Indicators)", [
+          { key: "idx_cl_nm", label: "지표분류" },
+          { key: "idx_nm", label: "지표명" },
+          { key: "idx_val", label: "지표값" },
+        ]);
+        return { content: [{ type: "text" as const, text: md + (params.fs_div ? INDEX_FS_NOTE : "") }] };
+      } catch (err) {
+        return { content: [{ type: "text" as const, text: formatApiError(err) }], isError: true };
+      }
     }
   );
 
@@ -237,15 +286,15 @@ Args:
 
 Args:
   - corp_code: Comma-separated codes
-  - bsns_year, reprt_code, fs_div`,
+  - bsns_year, reprt_code, idx_cl_code (optional — 생략하면 전체)`,
       inputSchema: {
         corp_code: z.string().describe("Comma-separated 8-digit codes"),
         bsns_year: z.string().regex(/^\d{4}$/).describe(
           "Fiscal year the report COVERS (YYYY). '2025년 사업보고서' → bsns_year='2025'. Do NOT subtract 1."
         ),
         reprt_code: reprtCodeSchema,
-        fs_div: fsDiv,
-        idx_cl_code: z.string().optional().describe("Index class code (optional filter)"),
+        fs_div: idxFsDiv,
+        idx_cl_code: idxClass,
         api_key: z.string().optional(),
       },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
@@ -253,28 +302,21 @@ Args:
     async (params) => {
       try {
         const key = resolveApiKey(params.api_key);
-        const queryParams: Record<string, string> = {
-          corp_code: params.corp_code,
-          bsns_year: params.bsns_year,
-          reprt_code: params.reprt_code,
-          fs_div: params.fs_div,
-        };
-        if (params.idx_cl_code) queryParams.idx_cl_code = params.idx_cl_code;
-
-        const data = await getJson("fnlttCmpnyIndx", queryParams, key);
-
-        if (isNoData(data.status as string)) {
-          return { content: [{ type: "text" as const, text: "No data found." }] };
+        const items = await fetchIndex("fnlttCmpnyIndx", {
+          corp_code: params.corp_code, bsns_year: params.bsns_year, reprt_code: params.reprt_code,
+        }, params.idx_cl_code, key);
+        if (items.length === 0) {
+          return { content: [{ type: "text" as const, text: "No data found. / 조회된 데이터가 없습니다. (fnlttCmpnyIndx)" }] };
         }
-
-        const items = data.list as Array<Record<string, unknown>>;
+        // The response identifies companies by code only
+        const names = getCorpNames(items.map((i) => String(i.corp_code ?? "")));
         const md = formatGenericTableMd(items, "다중회사 재무지표", [
-          { key: "corp_name", label: "회사명" },
+          { key: "corp_code", label: "회사명", get: (r) => names[String(r.corp_code)] ?? r.corp_code },
           { key: "idx_cl_nm", label: "분류" },
           { key: "idx_nm", label: "지표명" },
           { key: "idx_val", label: "지표값" },
         ]);
-        return { content: [{ type: "text" as const, text: md }] };
+        return { content: [{ type: "text" as const, text: md + (params.fs_div ? INDEX_FS_NOTE : "") }] };
       } catch (err) {
         return { content: [{ type: "text" as const, text: formatApiError(err) }], isError: true };
       }

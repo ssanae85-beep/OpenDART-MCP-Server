@@ -29,7 +29,7 @@ export default function Home() {
       </pre>
       <p>
         이렇게 하면 대화에서 별도 설정 없이 바로 사용할 수 있습니다.
-        또는 대화 중 <code>set_api_key</code> 도구로도 설정할 수 있습니다.
+        여러 사용자가 함께 쓰는 서버이므로 대화에서 입력한 키는 저장하지 않습니다.
       </p>
 
       <h2>MCP Endpoint</h2>

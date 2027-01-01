@@ -234,12 +234,22 @@ export function parseDocument(xml: string): ParsedDocument {
   };
 }
 
-/** Find a section by 1-based TOC index or by title keyword (case/space-insensitive). */
+/**
+ * Everything before the first title — the whole text when a filing has no
+ * titles at all. Addressed as section "0", so a hit there can be read.
+ */
+export function preamble(doc: ParsedDocument): DocSection {
+  const end = doc.sections[0]?.titleStart ?? doc.raw.length;
+  return { index: 0, depth: 0, title: doc.sections.length ? "문서 앞부분" : "문서 전체 (제목 없음)", titleStart: 0, start: 0, end };
+}
+
+/** Find a section by 1-based TOC index (0 = text before the first title) or by title keyword (case/space-insensitive). */
 export function findSection(doc: ParsedDocument, query: string): DocSection | null {
   const q = query.trim();
   if (!q) return null;
 
   if (/^\d+$/.test(q)) {
+    if (parseInt(q, 10) === 0) return preamble(doc);
     return doc.sections.find((s) => s.index === parseInt(q, 10)) ?? null;
   }
 
@@ -283,7 +293,7 @@ export interface FindGroup {
   sectionIndex: number;
   sectionTitle: string;
   count: number;
-  /** Offsets within that section's text — pass one straight back as offset */
+  /** The first 20 offsets within that section's text — pass one straight back as offset */
   offsets: number[];
   /** Context around the first hit */
   snippet: string;
@@ -341,23 +351,25 @@ export function findInDocument(
   if (q === "") return { groups, totalHits: 0, scope: within ? `${within.index}. ${within.title}` : "전체 문서" };
   let totalHits = 0;
 
-  for (let i = 0; i < doc.sections.length; i++) {
-    const s = doc.sections[i];
+  for (let i = -1; i < doc.sections.length; i++) {
+    const s = i === -1 ? preamble(doc) : doc.sections[i];
 
     if (within && (s.titleStart < within.titleStart || s.end > within.end)) continue;
 
-    const [from, to] = ownTextRange(doc, i);
+    const [from, to] = i === -1 ? [s.start, s.end] : ownTextRange(doc, i);
     if (to <= from) continue;
 
     const text = extractText(doc.raw.slice(from, to));
     const { compact: haystack, origin } = compactText(text);
 
     const offsets: number[] = [];
+    let count = 0;
     let snippet = "";
 
     let idx = haystack.indexOf(q);
     while (idx !== -1) {
       totalHits++;
+      count++;
       const start = origin[idx];
       if (offsets.length === 0) {
         const end = origin[idx + q.length - 1] + 1;
@@ -374,7 +386,7 @@ export function findInDocument(
       groups.push({
         sectionIndex: s.index,
         sectionTitle: s.title,
-        count: offsets.length,
+        count,
         offsets,
         snippet,
       });

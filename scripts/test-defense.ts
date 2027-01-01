@@ -186,11 +186,11 @@ async function main() {
   console.log("\n=== 2. server-side response ceiling ===");
   check("body genuinely exceeds the ceiling", extractText(SAMPLE).length > 50000, true);
 
-  // Normal path: the header pushes total just over 50k, so capResponse — the
-  // last line, independent of renderBody's paging — trims it and says so.
+  // Normal path: renderBody leaves room for the header and notice, so the reply
+  // fits and still says where to continue. capResponse is the backstop below.
   const full = await call({ rcept_no: RCEPT_CLEAN, mode: "full", max_chars: 50000 });
   check("full response within the ceiling", full.text.length <= 50000 + 300, true);
-  check("ceiling notice present", full.text.includes("서버 상한"), true);
+  check("says where to continue", /offset=\d+/.test(full.text), true);
 
   const capped = await call({ rcept_no: RCEPT_CLEAN, mode: "section", section: "1", max_chars: 50000 });
   check("section response within ceiling", capped.text.length <= 50000 + 300, true);

@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolRequestSchema, type CallToolRequest } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { setSessionApiKey, getSessionApiKey } from "@/lib/opendart/client";
+import { getRequestApiKey } from "@/lib/opendart/client";
 import { buildAllowlist, checkParams } from "@/lib/opendart/guard";
 import { registerCompanyTools } from "./company";
 import { registerDocumentTools } from "./document";
@@ -13,22 +13,24 @@ import { registerSecuritiesRegTools } from "./securities-reg";
 import { registerWorkflowTools } from "./workflows";
 import { registerPhase2Screen } from "./phase2-screen";
 
+const KEY_HELP =
+  "커넥터 URL 끝에 ?opendart_key=발급받은키 를 붙여 연결하세요. 무료 발급: https://opendart.fss.or.kr/ / " +
+  "Add ?opendart_key=YOUR_KEY to the connector URL.";
+
 function registerConfigTools(server: McpServer) {
+  // Each request is served by a fresh, stateless server, so there is no session
+  // to store a key in. Keeping it in the process would hand it to other users.
   server.tool(
     "set_api_key",
-    "Set your OpenDART API key for this session. Get one free at https://opendart.fss.or.kr/ — once set, all tools will use it automatically. / OpenDART API 키를 설정합니다. https://opendart.fss.or.kr/ 에서 무료 발급 후 입력하세요.",
-    { api_key: z.string().describe("Your OpenDART API key / OpenDART API 인증키") },
-    async ({ api_key }) => {
-      setSessionApiKey(api_key);
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: "API key set successfully. All tools will now use this key. / API 키가 설정되었습니다. 이제 모든 도구에서 이 키를 사용합니다.",
-          },
-        ],
-      };
-    }
+    "Does NOT store a key: explains how to set one. Keys given in chat are not saved, because the server is shared. / 키를 저장하지 않고 설정 방법만 안내합니다.",
+    { api_key: z.string().optional().describe("Ignored — never stored / 저장되지 않음") },
+    async () => ({
+      content: [{
+        type: "text" as const,
+        text: `API 키를 저장하지 않았습니다. 이 서버는 여러 사용자가 함께 쓰므로 대화에서 받은 키를 보관하지 않습니다.\n${KEY_HELP}`,
+      }],
+      isError: true,
+    })
   );
 
   server.tool(
@@ -36,22 +38,11 @@ function registerConfigTools(server: McpServer) {
     "Check whether an OpenDART API key is configured. / OpenDART API 키 설정 여부를 확인합니다.",
     {},
     async () => {
-      const hasSession = !!getSessionApiKey();
-      const hasEnv = !!process.env.OPENDART_API_KEY;
-
-      let status: string;
-      if (hasSession) {
-        status = "Session API key is set (via set_api_key). / 세션 API 키가 설정되어 있습니다.";
-      } else if (hasEnv) {
-        status = "Server API key is configured (environment variable). / 서버 API 키가 설정되어 있습니다.";
-      } else {
-        status =
-          "No API key configured. Call set_api_key with your key first. " +
-          "Get one free at https://opendart.fss.or.kr/ / " +
-          "API 키가 설정되지 않았습니다. set_api_key 도구를 먼저 호출하세요. " +
-          "https://opendart.fss.or.kr/ 에서 무료로 발급받을 수 있습니다.";
-      }
-
+      const status = getRequestApiKey()
+        ? "API key is set (connector URL). / 커넥터 URL에 API 키가 설정되어 있습니다."
+        : process.env.OPENDART_API_KEY
+          ? "Server API key is configured (environment variable). / 서버 API 키가 설정되어 있습니다."
+          : `API 키가 설정되지 않았습니다. ${KEY_HELP}`;
       return { content: [{ type: "text" as const, text: status }] };
     }
   );

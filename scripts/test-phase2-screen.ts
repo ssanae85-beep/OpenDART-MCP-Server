@@ -186,6 +186,7 @@ check("all mode: negative ΔOPM and OPM use ASCII '-'", all.includes("| 가상 |
 check("no U+2212 in any table row", all.split("\n").slice(4).some((l) => l.includes("\u2212")), false);
 check("all mode sorts 신규 전환 first, 판정 불가 last", all.indexOf("신규 전환 |") < all.indexOf("미성립 |") && all.indexOf("미성립 |") < all.indexOf("| 판정 불가 |"), true);
 check("columns: OPM(t−4), OPM(t), ΔOPM; no YoY or QoQ columns", all.includes("| OPM(t−4)(%) | OPM(t)(%) | ΔOPM(%p) | TTM매출(억) |") && !all.includes("매출/영익") && !all.includes("QoQ") && !all.includes("OPM(t−1)"), true);
+check("non-KRW amounts carry their currency; KRW rows don't", [render([{ ...vA, currency: "USD" }], 2026, 2, "all", []).includes("| 480.0 USD | 54.0 USD |"), all.includes("KRW")], [true, false]);
 check("tie shows a bare 0.0", render([judge(q4Store(1000, 100, 1200, 120), "X", "동률", 2026, 4)], 2026, 4, "all", []).includes("| 동률 | CFS | 미성립 | 10.0 | 10.0 | 0.0 |"), true);
 
 // ─────────────── through the MCP server, fetch stubbed ───────────────
@@ -232,7 +233,7 @@ async function main() {
   console.log("\n=== registration ===");
   const { tools } = await client.listTools();
   check("tool registered", tools.some((t) => t.name === "opendart_phase2_screen"), true);
-  check("tool count 85", tools.length, 85);
+  check("tool count 84", tools.length, 84);
 
   console.log("\n=== end to end, stubbed DART ===");
   dartCalls = 0;
