@@ -240,6 +240,19 @@ async function main() {
   const noQuery = await call({ rcept_no: "20240312000736", mode: "find" });
   check("isError", noQuery.isError, true);
 
+  console.log("\n--- reading from the middle to the end is not a cut ---");
+  const total = Number(trunc.text.match(/전체 ([\d,]+)자 중/)![1].replace(/,/g, ""));
+  const readFrom = (offset: number, max_chars = 50000) => call({ rcept_no: "20240312000736", mode: "section", section: "사업의 개요", offset, max_chars });
+  const tail = (await readFrom(total - 500)).text;
+  check("says the end was reached, not 잘렸습니다", [tail.includes("끝까지 읽었습니다"), tail.includes("잘렸습니다"), tail.includes("이어서 보려면")], [true, false, false]);
+  check("…with the range shown", tail.includes(`${(total - 499).toLocaleString("ko-KR")}–${total.toLocaleString("ko-KR")}자`), true);
+  const middle = (await readFrom(500, 1000)).text;
+  check("a window that stops short still says 잘렸습니다 and where to go on", [middle.includes("잘렸습니다"), middle.includes("이어서 보려면 offset=1500"), middle.includes("끝까지")], [true, true, false]);
+  const whole = (await readFrom(0)).text;
+  check("a whole section read at once carries no notice", [whole.includes("잘렸습니다"), whole.includes("끝까지")], [false, false]);
+  const atEnd = (await readFrom(total)).text;
+  check("offset exactly at the end: nothing left, not an empty section", [atEnd.includes("남은 내용이 없습니다"), atEnd.includes("빈 섹션")], [true, false]);
+
   console.log("\n--- offset past the end ---");
   const beyond = await call({
     rcept_no: "20240312000736", mode: "section", section: "사업의 개요", offset: 999999,

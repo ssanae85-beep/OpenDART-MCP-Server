@@ -214,22 +214,24 @@ function renderBody(
     return [
       headerText,
       "",
-      `⚠️ offset=${ko(offset)}이 전체 길이를 넘었습니다. 이 텍스트는 ${ko(page.totalChars)}자입니다. / offset is past the end (total ${ko(page.totalChars)} chars).`,
+      `⚠️ offset=${ko(offset)}${offset > page.totalChars ? "이 전체 길이를 넘었습니다" : "부터는 남은 내용이 없습니다"}. 이 텍스트는 ${ko(page.totalChars)}자입니다. / offset is at or past the end (total ${ko(page.totalChars)} chars).`,
     ].join("\n");
   }
 
   const parts = [headerText, "", page.text || "(빈 섹션 / empty section)"];
 
-  if (page.hasMore || page.start > 0) {
+  const shown = `전체 ${ko(page.totalChars)}자 중 ${ko(page.start + 1)}–${ko(page.end)}자를 표시했습니다.`;
+  if (page.hasMore) {
     parts.push(
       "",
       "---",
-      `⚠️ **잘렸습니다 (truncated)**: 전체 ${ko(page.totalChars)}자 중 ${ko(page.start + 1)}–${ko(page.end)}자를 표시했습니다.`
+      `⚠️ **잘렸습니다 (truncated)**: ${shown}`,
+      `> 이어서 보려면 offset=${page.end} (같은 인자에 offset만 추가)`,
+      hint
     );
-    if (page.hasMore) {
-      parts.push(`> 이어서 보려면 offset=${page.end} (같은 인자에 offset만 추가)`);
-      parts.push(hint);
-    }
+  } else if (page.start > 0) {
+    // Read from the middle to the end: nothing is missing after this
+    parts.push("", "---", `**끝까지 읽었습니다 (end of text)**: ${shown} 뒤에 남은 내용이 없습니다.`);
   }
 
   return parts.join("\n");

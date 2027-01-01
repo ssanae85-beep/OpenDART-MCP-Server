@@ -108,6 +108,16 @@ async function main() {
   check("유상증자: 운영자금 / 영업양수자금 / 채무상환자금", [cell(md, "운영자금"), cell(md, "영업양수자금"), cell(md, "채무상환자금")], ["999,999,395", "-", "2,000,000,000"]);
   check("접수일 derived from the receipt number", cell(md, "접수일"), "2026-10-02");
 
+  // 삼성전자 2025: two rows differ only in stock_knd
+  fixed = { se: "주당 현금배당금(원)", stock_knd: "우선주", thstrm: "1,669", frmtrm: "1,447", lwfr: "1,445" };
+  md = (await run("opendart_dividend_info", periodic)).text;
+  check("배당: 주식종류 shown next to 구분", [cell(md, "구분"), cell(md, "주식종류"), cell(md, "당기")], ["주당 현금배당금(원)", "우선주", "1,669"]);
+
+  // 삼성전자 2025: 직접취득 and 신탁 rows share the same 취득방법 대분류
+  fixed = { acqs_mth1: "배당가능이익범위 이내 취득", acqs_mth2: "직접취득", acqs_mth3: "장내직접취득", stock_knd: "보통주", trmend_qy: "91,828,987" };
+  md = (await run("opendart_treasury_stock", periodic)).text;
+  check("자기주식: 중분류·소분류 tell the rows apart", [cell(md, "취득방법"), cell(md, "중분류"), cell(md, "소분류"), cell(md, "기말수량")], ["배당가능이익범위 이내 취득", "직접취득", "장내직접취득", "91,828,987"]);
+
   fixed = { rcept_no: "20261002000272", bd_tm: "39", bd_knd: "무보증 사모전환사채" };
   md = (await run("opendart_convertible_bond", event)).text;
   check("전환사채: 회차 / 사채종류", [cell(md, "회차"), cell(md, "사채종류")], ["39", "무보증 사모전환사채"]);

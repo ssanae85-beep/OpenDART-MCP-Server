@@ -156,7 +156,7 @@ export const PERIODIC_TOOLS: PeriodicTool[] = [
     name: "opendart_treasury_stock", title: "자기주식 (Treasury Stock)",
     description: "Get treasury stock acquisition and disposal status.\nArgs: corp_code, bsns_year, reprt_code",
     endpoint: "tesstkAcqsDspsSttus",
-    columns: [{ key: "acqs_mth1", label: "취득방법" }, { key: "stock_knd", label: "주식종류" }, { key: "bsis_qy", label: "기초수량" }, { key: "change_qy_acqs", label: "취득수량" }, { key: "change_qy_dsps", label: "처분수량" }, { key: "change_qy_incnr", label: "소각수량" }, { key: "trmend_qy", label: "기말수량" }],
+    columns: [{ key: "acqs_mth1", label: "취득방법" }, { key: "acqs_mth2", label: "중분류" }, { key: "acqs_mth3", label: "소분류" }, { key: "stock_knd", label: "주식종류" }, { key: "bsis_qy", label: "기초수량" }, { key: "change_qy_acqs", label: "취득수량" }, { key: "change_qy_dsps", label: "처분수량" }, { key: "change_qy_incnr", label: "소각수량" }, { key: "trmend_qy", label: "기말수량" }],
   },
 
   // --- Audit ---

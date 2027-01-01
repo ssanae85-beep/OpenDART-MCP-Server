@@ -368,6 +368,7 @@ Args:
     "배당 정보 (Dividend Info)",
     `Get dividend-related information for a company.
 Returns dividend per share, payout ratio, yield, and other dividend details.
+주당 배당금과 수익률은 보통주·우선주가 따로 나온다 ('주식종류' 열, '-'는 공시에 표시가 없는 것).
 
 Args:
   - corp_code, bsns_year, reprt_code`,
@@ -377,6 +378,8 @@ Args:
       const items = data.list as Array<Record<string, unknown>>;
       return formatGenericTableMd(items, "배당 관련 사항 (Dividend Info)", [
         { key: "se", label: "구분" },
+        // 보통주 and 우선주 come as two rows with the same 구분
+        { key: "stock_knd", label: "주식종류" },
         { key: "thstrm", label: "당기" },
         { key: "frmtrm", label: "전기" },
         { key: "lwfr", label: "전전기" },

@@ -430,7 +430,7 @@ export interface Page {
   /** exclusive offset of the last character returned */
   end: number;
   hasMore: boolean;
-  /** offset was past the end of the text */
+  /** offset left nothing to show */
   beyondEnd: boolean;
 }
 
@@ -451,6 +451,6 @@ export function paginate(text: string, offset: number, maxChars: number): Page {
     start,
     end,
     hasMore: end < totalChars,
-    beyondEnd: offset > totalChars,
+    beyondEnd: offset > 0 && offset >= totalChars,
   };
 }
