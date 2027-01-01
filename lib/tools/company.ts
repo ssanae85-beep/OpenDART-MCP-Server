@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { getJson, resolveApiKey } from "@/lib/opendart/client";
 import { formatApiError } from "@/lib/opendart/errors";
@@ -17,10 +17,10 @@ Requires corp_code (8-digit unique company identifier). Use opendart_search_comp
 Args:
   - corp_code: 8-digit company unique code (e.g., "00126380" for Samsung Electronics)
   - api_key (optional): Override the server's OpenDART API key`,
-      inputSchema: {
+      inputSchema: z.strictObject({
         corp_code: z.string().length(8).describe("8-digit company unique code (고유번호)"),
         api_key: z.string().optional().describe("Optional: your own OpenDART API key"),
-      },
+      }),
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,
@@ -64,7 +64,7 @@ Args:
   - sort_mth (optional): Sort order - asc or desc (default: desc)
   - page_no (optional): Page number (default: 1)
   - page_count (optional): Items per page (default: 20, max: 100)`,
-      inputSchema: {
+      inputSchema: z.strictObject({
         corp_code: z.string().length(8).optional().describe("8-digit company code"),
         bgn_de: z.string().regex(/^\d{8}$/).optional().describe("Start date YYYYMMDD"),
         end_de: z.string().regex(/^\d{8}$/).optional().describe("End date YYYYMMDD"),
@@ -77,7 +77,7 @@ Args:
         page_no: z.number().int().min(1).default(1).describe("Page number"),
         page_count: z.number().int().min(1).max(100).default(20).describe("Items per page"),
         api_key: z.string().optional().describe("Optional: your own OpenDART API key"),
-      },
+      }),
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,

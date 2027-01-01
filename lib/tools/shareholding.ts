@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { getJson, resolveApiKey } from "@/lib/opendart/client";
 import { formatApiError, isNoData } from "@/lib/opendart/errors";
@@ -24,10 +24,10 @@ export function registerShareholdingTools(server: McpServer) {
 
 Args:
   - corp_code: 8-digit company code`,
-      inputSchema: {
+      inputSchema: z.strictObject({
         corp_code: z.string().length(8).describe("8-digit company code"),
         api_key: z.string().optional().describe("Optional: your own API key"),
-      },
+      }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async (params) => {
@@ -67,10 +67,10 @@ Args:
 
 Args:
   - corp_code: 8-digit company code`,
-      inputSchema: {
+      inputSchema: z.strictObject({
         corp_code: z.string().length(8).describe("8-digit company code"),
         api_key: z.string().optional().describe("Optional: your own API key"),
-      },
+      }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async (params) => {

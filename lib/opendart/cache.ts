@@ -85,10 +85,11 @@ export async function searchCompanies(
     const fuzzyResults: Array<{ entry: CorpCodeEntry; dist: number }> = [];
     for (const entry of c.entries) {
       if (!entry.stock_code) continue; // Only listed companies for fuzzy
-      const dist = levenshtein(
-        entry.corp_name.toLowerCase().replace(/\s/g, ""),
-        qLower
-      );
+      const name = norm(entry.corp_name);
+      // The distance is at least the length difference, so this drops no match
+      // — and a huge query no longer costs seconds of CPU
+      if (Math.abs(name.length - qLower.length) > 2) continue;
+      const dist = levenshtein(name, qLower);
       if (dist <= 2) {
         fuzzyResults.push({ entry, dist });
       }

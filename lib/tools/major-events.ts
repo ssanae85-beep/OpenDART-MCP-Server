@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { getJson, resolveApiKey } from "@/lib/opendart/client";
 import { formatApiError, isNoData } from "@/lib/opendart/errors";
@@ -12,12 +12,12 @@ function registerEventTool(server: McpServer, { name, title, description, endpoi
     {
       title,
       description,
-      inputSchema: {
+      inputSchema: z.strictObject({
         corp_code: z.string().length(8).describe("8-digit company code"),
         bgn_de: z.string().regex(/^\d{8}$/).describe("Start date (YYYYMMDD)"),
         end_de: z.string().regex(/^\d{8}$/).describe("End date (YYYYMMDD)"),
         api_key: z.string().optional().describe("Optional: your own API key"),
-      },
+      }),
       annotations,
     },
     async (params) => {

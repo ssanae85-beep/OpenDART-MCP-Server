@@ -8,9 +8,8 @@
  *
  * Usage: npm run test:defense
  */
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { zipSync, strToU8 } from "fflate";
 import { registerAllTools } from "../lib/tools";
 import { checkParams, suggestKey, buildAllowlist } from "../lib/opendart/guard";

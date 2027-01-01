@@ -34,7 +34,7 @@
  *     아니면 빈 결과로 넘기면, 한도 초과가 전 종목 "보고서/계정 누락"
  *     판정으로 둔갑해 틀린 스크리닝 결과가 정상처럼 보인다.
  */
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { getJson, resolveApiKey } from "@/lib/opendart/client";
 import { formatApiError, isNoData } from "@/lib/opendart/errors";
@@ -255,13 +255,13 @@ export function registerPhase2Screen(server: McpServer) {
       description:
         "여러 종목의 2국면(TTM OPM이 4분기 전 TTM 대비 상승) 성립과 신규 전환 여부를 서버에서 계산해 회사당 한 줄로 반환한다. " +
         "items에 종목명·6자리 종목코드·8자리 corp_code를 섞어 넣을 수 있다(최대 500). 원자료 재무표를 가져오지 않으므로 대량 스크리닝은 반드시 이 도구를 쓴다.",
-      inputSchema: {
+      inputSchema: z.strictObject({
         items: z.string().describe("쉼표/줄바꿈 구분. 종목명(정확 일치), 종목코드 6자리, corp_code 8자리 혼용 가능. 이름이 겹치면 현재 상장사를 고른다"),
         year: z.number().int().describe("대상 분기의 연도 (예: 2026)"),
         quarter: z.number().int().min(1).max(4).describe("대상 분기 (1~4). 2국면은 4분기 전 TTM과 비교하고, 신규 전환은 직전 분기의 2국면 상태와 비교해 판정한다."),
         output: z.enum(["new", "all"]).default("new").describe("new=신규 전환 종목만 표로, all=전 종목"),
         api_key: z.string().optional().describe("Optional: your own OpenDART API key"),
-      },
+      }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async (a) => {

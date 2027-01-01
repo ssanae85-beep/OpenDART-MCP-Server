@@ -1,5 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { CallToolRequestSchema, type CallToolRequest } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolRequest, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { getRequestApiKey } from "@/lib/opendart/client";
 import { buildAllowlist, checkParams } from "@/lib/opendart/guard";
@@ -20,10 +19,12 @@ const KEY_HELP =
 function registerConfigTools(server: McpServer) {
   // Each request is served by a fresh, stateless server, so there is no session
   // to store a key in. Keeping it in the process would hand it to other users.
-  server.tool(
+  server.registerTool(
     "set_api_key",
-    "Does NOT store a key: explains how to set one. Keys given in chat are not saved, because the server is shared. / 키를 저장하지 않고 설정 방법만 안내합니다.",
-    { api_key: z.string().optional().describe("Ignored — never stored / 저장되지 않음") },
+    {
+      description: "Does NOT store a key: explains how to set one. Keys given in chat are not saved, because the server is shared. / 키를 저장하지 않고 설정 방법만 안내합니다.",
+      inputSchema: z.strictObject({ api_key: z.string().optional().describe("Ignored — never stored / 저장되지 않음") }),
+    },
     async () => ({
       content: [{
         type: "text" as const,
@@ -33,10 +34,12 @@ function registerConfigTools(server: McpServer) {
     })
   );
 
-  server.tool(
+  server.registerTool(
     "get_api_key_status",
-    "Check whether an OpenDART API key is configured. / OpenDART API 키 설정 여부를 확인합니다.",
-    {},
+    {
+      description: "Check whether an OpenDART API key is configured. / OpenDART API 키 설정 여부를 확인합니다.",
+      inputSchema: z.strictObject({}),
+    },
     async () => {
       const status = getRequestApiKey()
         ? "API key is set (connector URL). / 커넥터 URL에 API 키가 설정되어 있습니다."
@@ -72,7 +75,7 @@ function installParamGuard(server: McpServer) {
   const low = (server as unknown as {
     server: {
       _requestHandlers: Map<string, (req: CallToolRequest, extra: unknown) => Promise<unknown>>;
-      setRequestHandler: (schema: typeof CallToolRequestSchema, handler: (req: CallToolRequest, extra: unknown) => Promise<unknown>) => void;
+      setRequestHandler: (method: "tools/call", handler: (req: CallToolRequest, extra: unknown) => Promise<unknown>) => void;
     };
   }).server;
 
@@ -82,7 +85,7 @@ function installParamGuard(server: McpServer) {
     throw new Error("installParamGuard: no tools/call handler to wrap");
   }
 
-  low.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+  low.setRequestHandler("tools/call", async (request, extra) => {
     const toolName = request.params.name;
     const rawArgs = request.params.arguments as Record<string, unknown> | undefined;
 

@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { getJson, resolveApiKey } from "@/lib/opendart/client";
 import { formatApiError, isNoData } from "@/lib/opendart/errors";
@@ -60,7 +60,7 @@ function registerFinancialTool(
     {
       title,
       description,
-      inputSchema: {
+      inputSchema: z.strictObject({
         corp_code: z.string().length(8).describe("8-digit company code"),
         bsns_year: z.string().regex(/^\d{4}$/).describe(
           "Fiscal year the report COVERS (YYYY). '2025년 사업보고서' → bsns_year='2025'. Do NOT subtract 1 from the year the user mentions."
@@ -68,7 +68,7 @@ function registerFinancialTool(
         reprt_code: reprtCodeSchema,
         ...extraSchema,
         api_key: z.string().optional().describe("Optional: your own OpenDART API key"),
-      },
+      }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async (params: Record<string, unknown>) => {
@@ -152,7 +152,7 @@ Args:
   - bsns_year: Business year
   - reprt_code: Report type
   - fs_div: OFS or CFS`,
-      inputSchema: {
+      inputSchema: z.strictObject({
         corp_code: z.string().describe("Comma-separated 8-digit codes (max 100)"),
         bsns_year: z.string().regex(/^\d{4}$/).describe(
           "Fiscal year the report COVERS (YYYY). '2025년 사업보고서' → bsns_year='2025'. Do NOT subtract 1."
@@ -160,7 +160,7 @@ Args:
         reprt_code: reprtCodeSchema,
         fs_div: fsDiv,
         api_key: z.string().optional(),
-      },
+      }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async (params) => {
@@ -244,7 +244,7 @@ Returns profitability, stability, growth, and activity ratios.
 
 Args:
   - corp_code, bsns_year, reprt_code, idx_cl_code (optional — 생략하면 전체)`,
-      inputSchema: {
+      inputSchema: z.strictObject({
         corp_code: z.string().length(8).describe("8-digit company code"),
         bsns_year: z.string().regex(/^\d{4}$/).describe(
           "Fiscal year the report COVERS (YYYY). '2025년 사업보고서' → bsns_year='2025'. Do NOT subtract 1 from the year the user mentions."
@@ -253,7 +253,7 @@ Args:
         fs_div: idxFsDiv,
         idx_cl_code: idxClass,
         api_key: z.string().optional().describe("Optional: your own OpenDART API key"),
-      },
+      }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async (params) => {
@@ -287,7 +287,7 @@ Args:
 Args:
   - corp_code: Comma-separated codes
   - bsns_year, reprt_code, idx_cl_code (optional — 생략하면 전체)`,
-      inputSchema: {
+      inputSchema: z.strictObject({
         corp_code: z.string().describe("Comma-separated 8-digit codes"),
         bsns_year: z.string().regex(/^\d{4}$/).describe(
           "Fiscal year the report COVERS (YYYY). '2025년 사업보고서' → bsns_year='2025'. Do NOT subtract 1."
@@ -296,7 +296,7 @@ Args:
         fs_div: idxFsDiv,
         idx_cl_code: idxClass,
         api_key: z.string().optional(),
-      },
+      }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async (params) => {
@@ -332,10 +332,10 @@ Args:
 
 Args:
   - sj_div: Statement type (BS1=BS-individual, BS2=BS-consolidated, IS1=IS-individual, IS2=IS-consolidated, etc.)`,
-      inputSchema: {
+      inputSchema: z.strictObject({
         sj_div: z.string().describe("Statement division code (e.g., BS1, BS2, IS1, IS2, CF1, CF2)"),
         api_key: z.string().optional(),
-      },
+      }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async (params) => {

@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { resolveApiKey } from "@/lib/opendart/client";
 import { formatApiError } from "@/lib/opendart/errors";
@@ -278,7 +278,7 @@ Args:
   - offset (optional): Start this many characters into the text (default: 0). Use the offset a truncated response reports.
   - max_chars (optional): Response character cap (default: ${DEFAULT_MAX_CHARS}, max: ${HARD_MAX_CHARS})
   - api_key (optional): Override the server's OpenDART API key`,
-      inputSchema: {
+      inputSchema: z.strictObject({
         rcept_no: z.string().regex(/^\d{14}$/).describe("14-digit receipt number (접수번호)"),
         mode: z.enum(["toc", "section", "full", "find"]).default("toc").describe("toc: section list, find: locate a keyword, section: one section, full: whole document"),
         section: z.string().optional().describe('TOC number or title keyword, e.g. "3" or "사업의 내용". With mode="find", narrows the search to that section.'),
@@ -287,7 +287,7 @@ Args:
         offset: z.number().int().min(0).default(0).describe("Start reading this many characters in. Use the offset the previous truncated response reported."),
         max_chars: z.number().int().min(1000).max(HARD_MAX_CHARS).default(DEFAULT_MAX_CHARS).describe("Max characters to return"),
         api_key: z.string().optional().describe("Optional: your own OpenDART API key"),
-      },
+      }),
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,

@@ -5,7 +5,7 @@
  * Usage: npm run test:regressions
  */
 import { zipSync, strToU8 } from "fflate";
-import { POST } from "../app/api/[transport]/route";
+import { POST } from "../app/api/mcp/route";
 import { searchCompanies, getListedCorpIndex } from "../lib/opendart/cache";
 import { parseDocument, findInDocument, findSection, getSectionText } from "../lib/opendart/document-parser";
 import { pickFsDiv } from "../lib/tools/financial";
@@ -70,11 +70,24 @@ async function main() {
   check("60 overlapping requests each use their own key", used.filter((u) => u.key !== `KEY_${Number(u.corp) - 10000000}`).length, 0);
   check("…and all 60 reached DART", used.length, 60);
 
+  log("\n=== oversized and malformed requests are refused at once ===");
+  const send = (body: string) => POST(new Request("http://localhost/api/mcp", {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "content-length": String(body.length) },
+    body,
+  }));
+  check("over 256 KB → 413", (await send(JSON.stringify({ q: "a".repeat(300_000) }))).status, 413);
+  check("broken JSON → 400", (await send("{bad")).status, 400);
+  const t0 = Date.now();
+  await searchCompanies("가나".repeat(50_000), undefined, 10);
+  check("a 100,000-character query returns within 2s", Date.now() - t0 < 2000, true);
+
   log("\n=== company search ===");
   const idx = getListedCorpIndex();
   const top = async (q: string) => (await searchCompanies(q, undefined, 10))[0]?.corp_name;
   for (const name of ["카카오", "셀트리온", "SK", "LS", "GS", "효성", "신세계", "대상"]) check(`"${name}" finds itself first`, await top(name), name);
   check("abbreviations", await Promise.all(["삼전", "현차", "현대차", "엘지전자", "현중", "한전"].map(top)), ["삼성전자", "현대자동차", "현대자동차", "LG전자", "HD현대중공업", "한국전력공사"]);
+  check("typo tolerance", await top("셀트리옹"), "셀트리온");
   check("chosung", await top("ㅎㄷㅈㄷㅊ"), "현대자동차");
   const sample = [...idx.byCorp].filter((_, i) => i % 9 === 0);
   let lost = 0;

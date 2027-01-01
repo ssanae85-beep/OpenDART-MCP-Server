@@ -1,10 +1,10 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { getJson, resolveApiKey } from "@/lib/opendart/client";
 import { formatApiError, isNoData } from "@/lib/opendart/errors";
 import { formatGenericTableMd, formatTotalSharesMd, type TableColumn } from "@/lib/opendart/formatters";
 
-const periodicParams = {
+const periodicParams = z.strictObject({
   corp_code: z.string().length(8).describe("8-digit company code"),
   bsns_year: z.string().regex(/^\d{4}$/).describe(
     "Fiscal year the report COVERS (YYYY). '2025년 사업보고서' → bsns_year='2025'. Do NOT subtract 1 from the year the user mentions."
@@ -13,7 +13,7 @@ const periodicParams = {
     "11011=Annual, 11012=Semi-annual, 11013=Q1, 11014=Q3"
   ),
   api_key: z.string().optional().describe("Optional: your own OpenDART API key"),
-};
+});
 
 const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 

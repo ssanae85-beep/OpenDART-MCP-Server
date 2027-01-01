@@ -183,7 +183,7 @@ npm run check:live        # 모든 도구를 실제 DART로 호출 (키 필요, 
 ## Tech Stack
 
 - **Runtime**: Next.js 16 + TypeScript
-- **MCP**: mcp-handler + @modelcontextprotocol/sdk
+- **MCP**: mcp-handler 2.x + @modelcontextprotocol/server
 - **Deploy**: Vercel (Streamable HTTP, Seoul region 권장)
 - **ZIP**: fflate (corp code XML 압축 해제)
 

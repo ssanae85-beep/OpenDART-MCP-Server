@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { formatApiError } from "@/lib/opendart/errors";
 import { searchCompanies, getListedCorpIndex } from "@/lib/opendart/cache";
@@ -53,11 +53,11 @@ Examples:
 Args:
   - query: Company name, stock code, or corp code
   - limit: Max results (default: 10)`,
-      inputSchema: {
+      inputSchema: z.strictObject({
         query: z.string().min(1).describe("Company name, stock code, or corp code"),
         limit: z.number().int().min(1).max(30).default(10).describe("Max results"),
         api_key: z.string().optional().describe("Optional: your own API key"),
-      },
+      }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async (params) => {

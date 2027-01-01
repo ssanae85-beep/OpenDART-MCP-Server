@@ -3,9 +3,8 @@
  *
  * Usage: npm run test:phase2
  */
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { registerAllTools } from "../lib/tools";
 import {
   judge, phase2, ttmPair, reportsFor, prevQuarter, render,
