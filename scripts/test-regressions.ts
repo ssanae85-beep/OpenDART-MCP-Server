@@ -4,8 +4,9 @@
  *
  * Usage: npm run test:regressions
  */
+import { createHash } from "crypto";
 import { zipSync, strToU8 } from "fflate";
-import { POST } from "../app/api/mcp/route";
+import { GET, DELETE, POST } from "../app/api/mcp/route";
 import { searchCompanies, getListedCorpIndex } from "../lib/opendart/cache";
 import { parseDocument, findInDocument, findSection, getSectionText } from "../lib/opendart/document-parser";
 import { pickFsDiv } from "../lib/tools/financial";
@@ -13,6 +14,8 @@ import { latestReports } from "../lib/tools/shareholding";
 import { OpenDartError } from "../lib/opendart/errors";
 
 delete process.env.OPENDART_API_KEY;
+// The sections below use made-up keys; the owner-only lock has its own section
+process.env.ALLOWED_KEY_SHA256 = "any";
 
 let failures = 0;
 function check(label: string, actual: unknown, expected: unknown) {
@@ -69,6 +72,33 @@ async function main() {
   await Promise.all(Array.from({ length: 60 }, (_, i) => post(`KEY_${i}`, "opendart_get_company_info", { corp_code: String(10000000 + i) })));
   check("60 overlapping requests each use their own key", used.filter((u) => u.key !== `KEY_${Number(u.corp) - 10000000}`).length, 0);
   check("…and all 60 reached DART", used.length, 60);
+
+  log("\n=== only the owner's key gets in ===");
+  const knock = async (query: string, method: "initialize" | "tools/list" | "tools/call", handler = POST, verb = "POST") => {
+    const before = used.length;
+    const params = method === "tools/call" ? { name: "opendart_get_company_info", arguments: { corp_code: "00000009", api_key: "OWNER" } }
+      : method === "initialize" ? { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } : {};
+    const res = await handler(new Request(`http://localhost/api/mcp${query}`, {
+      method: verb,
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+      ...(verb === "POST" ? { body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) } : {}),
+    }));
+    await res.text();
+    return [res.status, used.length - before];
+  };
+  delete process.env.ALLOWED_KEY_SHA256;
+  for (const m of ["initialize", "tools/list", "tools/call"] as const) {
+    check(`default lock: ${m} with no key or another key → 403, DART not called`,
+      [await knock("", m), await knock(`?opendart_key=${"0".repeat(40)}`, m), await knock("?opendart_key=", m)], [[403, 0], [403, 0], [403, 0]]);
+  }
+  check("GET and DELETE are locked too", [await knock("", "tools/list", GET, "GET"), await knock("", "tools/list", DELETE, "DELETE")], [[403, 0], [403, 0]]);
+  process.env.ALLOWED_KEY_SHA256 = ` ${createHash("sha256").update("OWNER").digest("hex").toUpperCase()} , ${"a".repeat(64)}`;
+  check("an allowed key gets in", await knock("?opendart_key=OWNER", "tools/call"), [200, 1]);
+  check("a second opendart_key can't smuggle another key in", await knock("?opendart_key=X&opendart_key=OWNER", "tools/call"), [403, 0]);
+  check("the hash itself is not a key", await knock(`?opendart_key=${createHash("sha256").update("OWNER").digest("hex")}`, "tools/call"), [403, 0]);
+  process.env.ALLOWED_KEY_SHA256 = "";
+  check("an empty setting stays locked", await knock("?opendart_key=OWNER", "tools/call"), [403, 0]);
+  process.env.ALLOWED_KEY_SHA256 = "any";
 
   log("\n=== oversized and malformed requests are refused at once ===");
   const send = (body: string) => POST(new Request("http://localhost/api/mcp", {

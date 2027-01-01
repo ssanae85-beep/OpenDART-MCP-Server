@@ -48,6 +48,9 @@ OPENDART_API_KEY=your_key npm run update-corp-codes   # 또는 .env에 키 저�
 3. URL 입력: `https://your-project.vercel.app/api/mcp?opendart_key=YOUR_API_KEY`
 4. 연결 완료! 별도 설정 없이 바로 사용 가능
 
+> 이 저장소의 서버는 소유자의 키만 받습니다. 직접 배포해서 쓰려면 Vercel 환경변수 `ALLOWED_KEY_SHA256`에
+> 본인 키의 SHA-256 값(여러 개면 콤마로 구분)을 넣으세요. `any`를 넣으면 모든 키를 받습니다.
+
 ## Tools
 
 ### Config (2개)
