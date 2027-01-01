@@ -33,7 +33,9 @@ const REPLACEMENT_CHAR = "�";
 export function replacementRatio(text: string): number {
   if (text.length === 0) return 0;
   let bad = 0;
-  for (const ch of text) if (ch === REPLACEMENT_CHAR) bad++;
+  // indexOf, not a character loop: filings run to millions of characters, and
+  // that loop was the largest single CPU cost of reading one.
+  for (let i = text.indexOf(REPLACEMENT_CHAR); i !== -1; i = text.indexOf(REPLACEMENT_CHAR, i + 1)) bad++;
   return bad / text.length;
 }
 
