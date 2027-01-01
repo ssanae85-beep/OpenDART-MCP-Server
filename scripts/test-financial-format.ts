@@ -174,7 +174,14 @@ check("IS headers name 3개월 and 누계", isT.includes("| 계정명 | 당기 3
 check("CF has 누계 columns only", cfT.includes("| 계정명 | 당기 누계 | 전기 누계 |") && !cfT.includes("3개월 |"), true);
 check("OCF read from the CF 누계 column", cfT.includes("| 영업활동현금흐름 | 145,355,192,000,000 | 33,941,002,000,000 |"), true);
 check("CF 순이익 is the H1 cumulative, not the API's Q2 figure", cfT.includes("| 반기순이익 ※ | 118,849,733,000,000 | 13,339,313,000,000 |"), true);
-check("…and the substitution is stated", cfT.includes("API가 손익계산서 3개월 값(71,624,461,000,000)을 줘서"), true);
+check("…and the substitution is stated, with both replaced figures", cfT.includes("API가 손익계산서 3개월 값(71,624,461,000,000 · 5,116,435,000,000)을 줘서 당기·전기를"), true);
+// 삼성전자 2026 3분기: the API's 당기 is already 누계 and only 전기 is Q3 alone
+const cfQ3 = tableOf(formatFinancialTableMd([
+  isRow("IS", "ifrs-full_ProfitLoss", "분기순이익", "75136138000000", "193985871000000", "12225747000000", "25565060000000"),
+  cfRow("ifrs-full_ProfitLoss", "분기순이익", "193985871000000", "12225747000000"),
+].map((r) => ({ ...r, reprt_code: "11014" })), "전체 재무제표", { context: { bsns_year: "2026", reprt_code: "11014", fs_div: "CFS" }, fullStatement: true }), "현금흐름표");
+check("only 전기 replaced → the note quotes 전기's figure, not 당기's 누계", cfQ3.includes("3개월 값(12,225,747,000,000)을 줘서 전기를"), true);
+check("…and both columns hold 누계", cfQ3.includes("| 분기순이익 ※ | 193,985,871,000,000 | 25,565,060,000,000 |"), true);
 check("IS 순이익 누계 = CF 순이익 누계", isT.includes("| 반기순이익 | 71,624,461,000,000 | 118,849,733,000,000 |"), true);
 check("parent net income tagged 당기순이익 귀속", isT.includes("| 지배기업 소유주지분 [ProfitLossAttributableToOwnersOfParent · 당기순이익 귀속] | 71,269,468,000,000 | 118,370,658,000,000 |"), true);
 check("parent comprehensive income tagged 총포괄손익 귀속", cisT.includes("| 지배기업 소유주지분 [ComprehensiveIncomeAttributableToOwnersOfParent · 총포괄손익 귀속] |"), true);

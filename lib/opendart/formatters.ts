@@ -361,7 +361,12 @@ function fixCfCumulative(cf: Array<Record<string, unknown>>, all: Array<Record<s
     const prev = swap("frmtrm_q_amount", "frmtrm_q_amount", "frmtrm_add_amount");
     if (cur === undefined && prev === undefined) return r;
     const which = [cur !== undefined ? "당기" : "", prev !== undefined ? "전기" : ""].filter(Boolean).join("·");
-    notes.push(`- ${str(r.account_nm).trim()}: API가 손익계산서 3개월 값(${formatNumber(r.thstrm_amount as string)})을 줘서 ${which}를 손익계산서 누계로 표시`);
+    // Quote only the figures that were replaced: often just 전기 is, and 당기 is already 누계
+    const replaced = [cur !== undefined ? r.thstrm_amount : undefined, prev !== undefined ? r.frmtrm_q_amount : undefined]
+      .filter((v) => v !== undefined)
+      .map((v) => formatNumber(v as string))
+      .join(" · ");
+    notes.push(`- ${str(r.account_nm).trim()}: API가 손익계산서 3개월 값(${replaced})을 줘서 ${which}를 손익계산서 누계로 표시`);
     return {
       ...r,
       ...(cur !== undefined ? { thstrm_add_amount: cur } : {}),
