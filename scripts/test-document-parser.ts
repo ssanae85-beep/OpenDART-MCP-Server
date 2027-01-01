@@ -238,6 +238,21 @@ check("every offset lands on the original text", ws.groups[0].offsets.every((o) 
 check("snippet is the original text, spaces kept", ws.groups[0].snippet.includes("정기예금등으로 구성됩니다"), true);
 check("whitespace-only query finds nothing", findInDocument(wdoc, "   ", 15).totalHits, 0);
 
+console.log("\n--- HTML filings: <STYLE> is not text ---");
+const html = `<html><head><STYLE type="text/css"><!-- .x td { color: red; } -->\n.xforms * { font-family: 돋움체;}\n</STYLE><title>임시주주총회결과</title></head><body><style>p{margin:0}</style><P>본문 첫 줄</P><STYLED>남는 글</STYLED></body></html>`;
+check("CSS gone, everything else kept", extractText(html), "임시주주총회결과\n\n본문 첫 줄\n남는 글");
+check("find doesn't hit CSS", findInDocument(parseDocument(html), "font-family", 15).totalHits, 0);
+check("an unclosed <STYLE> doesn't swallow the filing", extractText("<STYLE>a{}<P>본문</P>").includes("본문"), true);
+
+console.log("\n--- &cr; is a line break ---");
+check("in a paragraph", extractText("<P>금융위원회&cr;귀중</P>"), "금융위원회\n귀중");
+check("a run of them is one blank line", extractText("<P>가&cr;&cr;&cr;&cr;나</P>"), "가\n\n나");
+check("in a cell it's a space — the row stays whole", extractText("<TABLE><TR><TD>이해관계자와의&cr;  거래내용</TD><TD>178&cr;</TD></TR></TABLE>"), "이해관계자와의 거래내용 | 178");
+const crDoc = parseDocument("<DOCUMENT><SECTION-1><TITLE>1. 주석&cr;사항</TITLE><P>가나다&cr;&cr;충당&cr;부채 내역</P></SECTION-1></DOCUMENT>");
+const crHit = findInDocument(crDoc, "충당부채", 15).groups[0];
+check("in a title it's a space", crDoc.sections[0].title, "1. 주석 사항");
+check("find matches across it, offset lands on the word, snippet is clean", [crHit.count, getSectionText(crDoc, crDoc.sections[0]).slice(crHit.offsets[0]), crHit.snippet], [1, "충당\n부채 내역", "가나다 충당 부채 내역"]);
+
 console.log("\n--- misc ---");
 check("no match -> null", findSection(doc, "존재하지않는섹션"), null);
 check("entity &amp;", extractText("<P>R&amp;D</P>"), "R&D");

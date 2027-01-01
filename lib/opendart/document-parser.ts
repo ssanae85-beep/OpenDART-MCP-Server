@@ -54,6 +54,9 @@ const ENTITIES: Record<string, string> = {
   quot: '"',
   apos: "'",
   nbsp: " ",
+  // DART's own line break, all over pre-2010s filings. Table cells and titles
+  // collapse it to a space, so a row stays on one line.
+  cr: "\n",
 };
 
 function decodeEntities(text: string): string {
@@ -125,6 +128,9 @@ export function extractText(fragment: string): string {
   text = text.replace(/<!--[\s\S]*?-->/g, "");
   text = text.replace(/<\?[\s\S]*?\?>/g, "");
   text = text.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1");
+
+  // 거래소 수시공시 are HTML pages: dropping only the tags would leave the CSS as text
+  text = text.replace(/<STYLE(?![\w-])[^>]*>[\s\S]*?<\/STYLE\s*>/gi, "");
 
   // Tables first: cells must be flattened before <P> turns into a line break
   text = text.replace(TABLE_RE, (_m, inner: string) => renderTable(inner));
