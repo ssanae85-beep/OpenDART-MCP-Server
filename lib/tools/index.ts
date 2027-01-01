@@ -13,8 +13,8 @@ import { registerWorkflowTools } from "./workflows";
 import { registerPhase2Screen } from "./phase2-screen";
 
 const KEY_HELP =
-  "커넥터 URL 끝에 ?opendart_key=발급받은키 를 붙여 연결하세요. 무료 발급: https://opendart.fss.or.kr/ / " +
-  "Add ?opendart_key=YOUR_KEY to the connector URL.";
+  "커넥터의 요청 헤더(Request headers) x-api-key 에 키를 넣거나, URL 끝에 ?opendart_key=발급받은키 를 붙여 연결하세요. 무료 발급: https://opendart.fss.or.kr/ / " +
+  "Send the key in the connector's x-api-key request header, or add ?opendart_key=YOUR_KEY to the URL.";
 
 function registerConfigTools(server: McpServer) {
   // Each request is served by a fresh, stateless server, so there is no session
@@ -42,7 +42,7 @@ function registerConfigTools(server: McpServer) {
     },
     async () => {
       const status = getRequestApiKey()
-        ? "API key is set (connector URL). / 커넥터 URL에 API 키가 설정되어 있습니다."
+        ? "API key is set (connector). / 커넥터에 API 키가 설정되어 있습니다."
         : process.env.OPENDART_API_KEY
           ? "Server API key is configured (environment variable). / 서버 API 키가 설정되어 있습니다."
           : `API 키가 설정되지 않았습니다. ${KEY_HELP}`;

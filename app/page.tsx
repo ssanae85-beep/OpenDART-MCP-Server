@@ -22,7 +22,8 @@ export default function Home() {
       <h2>API 키 설정</h2>
       <p>
         <a href="https://opendart.fss.or.kr/">opendart.fss.or.kr</a>에서 무료로
-        API 키를 발급받은 후, 커넥터 URL에 포함하세요:
+        API 키를 발급받은 후, 커넥터의 요청 헤더(Request headers)
+        <code> x-api-key</code>에 넣으세요. 헤더를 쓸 수 없으면 URL에 포함하세요:
       </p>
       <pre style={{ background: "#f5f5f5", padding: "1rem", overflow: "auto" }}>
         https://your-project.vercel.app/api/mcp?opendart_key=YOUR_API_KEY

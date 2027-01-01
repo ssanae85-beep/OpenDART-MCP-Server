@@ -1,3 +1,4 @@
+import { inStandardOrder } from "./account-order";
 import { CORP_CLS_MAP, REPORT_CODES } from "./types";
 
 export function formatNumber(val: string | number | undefined): string {
@@ -139,11 +140,13 @@ const firstFilled = (row: Record<string, unknown>, keys: string[]) => {
  * Quarterly cash flow statements are filed cumulative only (1~6월 for a 반기),
  * so a CF table gets 누계 columns and nothing that could pass for three months.
  * fnlttSinglAcntAll puts the cumulative figure in thstrm_amount and the prior
- * year's in frmtrm_q_amount; prefer an explicit *_add_amount if one is sent.
+ * year's in frmtrm_amount. frmtrm_q_amount is usually the same figure, but on
+ * accounts shared with the income statement it is the prior year's 3 months
+ * (한국카본 2026 3분기 계속영업이익: 157억 there, 669억 cumulative), so it comes last.
  */
 const CF_CUMULATIVE_COLUMNS: AmountColumn[] = [
   { key: "thstrm_add_amount", label: "당기 누계", get: (r) => firstFilled(r, ["thstrm_add_amount", "thstrm_amount"]) },
-  { key: "frmtrm_add_amount", label: "전기 누계", get: (r) => firstFilled(r, ["frmtrm_add_amount", "frmtrm_q_amount", "frmtrm_amount"]) },
+  { key: "frmtrm_add_amount", label: "전기 누계", get: (r) => firstFilled(r, ["frmtrm_add_amount", "frmtrm_amount", "frmtrm_q_amount"]) },
 ];
 
 /**
@@ -358,11 +361,13 @@ function fixCfCumulative(cf: Array<Record<string, unknown>>, all: Array<Record<s
       return v != null && q != null && add != null && v === q && add !== q ? is[addKey] : undefined;
     };
     const cur = swap("thstrm_amount", "thstrm_amount", "thstrm_add_amount");
-    const prev = swap("frmtrm_q_amount", "frmtrm_q_amount", "frmtrm_add_amount");
+    // The field the 전기 누계 column would show
+    const prevKey = str(r.frmtrm_amount) !== "" ? "frmtrm_amount" : "frmtrm_q_amount";
+    const prev = swap(prevKey, "frmtrm_q_amount", "frmtrm_add_amount");
     if (cur === undefined && prev === undefined) return r;
     const which = [cur !== undefined ? "당기" : "", prev !== undefined ? "전기" : ""].filter(Boolean).join("·");
     // Quote only the figures that were replaced: often just 전기 is, and 당기 is already 누계
-    const replaced = [cur !== undefined ? r.thstrm_amount : undefined, prev !== undefined ? r.frmtrm_q_amount : undefined]
+    const replaced = [cur !== undefined ? r.thstrm_amount : undefined, prev !== undefined ? r[prevKey] : undefined]
       .filter((v) => v !== undefined)
       .map((v) => formatNumber(v as string))
       .join(" · ");
@@ -444,6 +449,14 @@ function renderByStatement(
     }
     groups.get(key)!.push(row);
   }
+  const looseBySj = new Map<string, string[]>();
+  if (full) {
+    for (const [key, g] of groups) {
+      const { rows: sorted, loose } = inStandardOrder(key, g);
+      groups.set(key, sorted);
+      if (loose.length > 0) looseBySj.set(key, [`- 표준계정 목록에 없어 맨 아래에 둔 계정: ${loose.map((r) => str(r.account_nm).trim()).join(", ")}`]);
+    }
+  }
 
   // Blank line between tables: a heading straight after a table row doesn't
   // render as a heading.
@@ -451,7 +464,7 @@ function renderByStatement(
     let g = groups.get(key)!;
     const name = str(g[0].sj_nm) || key;
     const how: GroupRender = full
-      ? { nameOf: (r) => `${full.nameOf(r)}${r._fixed ? " ※" : ""}`, notes: [...(notesBySj.get(key) ?? [])] }
+      ? { nameOf: (r) => `${full.nameOf(r)}${r._fixed ? " ※" : ""}`, notes: [...(notesBySj.get(key) ?? []), ...(looseBySj.get(key) ?? [])] }
       : {};
     if (full?.quarterly && key === "CF") {
       const fixed = fixCfCumulative(g, rows, full.reprtCode);

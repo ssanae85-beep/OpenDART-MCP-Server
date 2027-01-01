@@ -10,7 +10,7 @@ API를 발급받아 Claude 커스텀 커넥터로 바로 연결할 수 있습니
 - **2국면 스크리닝**: 최대 500종목의 TTM 영업이익률(OPM)을 4분기 전 TTM과 비교해 2국면 성립·신규 전환을 서버에서 판정하고 회사당 한 줄로 반환합니다 (`opendart_phase2_screen`).
 - **공시 원문 조회**: 사업보고서 등 원문(document.xml)을 목차/섹션 단위로 나눠서 읽습니다.
 - **Vercel 배포**: ngrok/터널링 없이 커스텀 커넥터로 바로 연결 가능합니다.
-- **URL 기반 API 키**: 커넥터 URL에 키를 포함하여 설정 없이 즉시 사용 가능합니다.
+- **커넥터에 API 키 설정**: 요청 헤더(`x-api-key`)나 커넥터 URL로 키를 넘기면 대화에서 별도 설정 없이 사용 가능합니다.
 - **마크다운 출력**: Claude에서 깔끔하게 렌더링되는 테이블 형태로 출력합니다.
 - **Corp Code 캐싱**: 11만+ 기업 목록을 인메모리 캐싱
 
@@ -45,7 +45,9 @@ OPENDART_API_KEY=your_key npm run update-corp-codes   # 또는 .env에 키 저�
 
 1. [claude.ai](https://claude.ai) 접속
 2. 사용자 지정 > 커넥터 > 사용자 지정 커넥터 추가
-3. URL 입력: `https://your-project.vercel.app/api/mcp?opendart_key=YOUR_API_KEY`
+3. URL 입력: `https://your-project.vercel.app/api/mcp`
+   - 요청 헤더(Request headers)에 `x-api-key`를 추가하고 값으로 API 키를 넣습니다. 주소에 키가 남지 않아 이 방법을 권합니다.
+   - 헤더를 쓸 수 없으면 URL 끝에 `?opendart_key=YOUR_API_KEY`를 붙입니다.
 4. 연결 완료! 별도 설정 없이 바로 사용 가능
 
 > 이 저장소의 서버는 소유자의 키만 받습니다. 직접 배포해서 쓰려면 Vercel 환경변수 `ALLOWED_KEY_SHA256`에

@@ -30,8 +30,8 @@ export function resolveApiKey(toolParamKey?: string): string {
   const key = toolParamKey || getRequestApiKey() || process.env.OPENDART_API_KEY;
   if (!key) {
     throw new Error(
-      "[OpenDART] API key required. Add ?opendart_key=YOUR_KEY to the connector URL (free key: https://opendart.fss.or.kr/). / " +
-      "API 키가 필요합니다. 커넥터 URL 끝에 ?opendart_key=발급받은키 를 붙여 연결하세요. (무료 발급: https://opendart.fss.or.kr/)"
+      "[OpenDART] API key required. Send it in the connector's x-api-key request header, or add ?opendart_key=YOUR_KEY to the URL (free key: https://opendart.fss.or.kr/). / " +
+      "API 키가 필요합니다. 커넥터의 요청 헤더(Request headers) x-api-key 에 키를 넣거나, URL 끝에 ?opendart_key=발급받은키 를 붙여 연결하세요. (무료 발급: https://opendart.fss.or.kr/)"
     );
   }
   return key;

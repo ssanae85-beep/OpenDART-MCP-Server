@@ -74,13 +74,13 @@ async function main() {
   check("…and all 60 reached DART", used.length, 60);
 
   log("\n=== only the owner's key gets in ===");
-  const knock = async (query: string, method: "initialize" | "tools/list" | "tools/call", handler = POST, verb = "POST") => {
+  const knock = async (query: string, method: "initialize" | "tools/list" | "tools/call", handler = POST, verb = "POST", extra: Record<string, string> = {}) => {
     const before = used.length;
     const params = method === "tools/call" ? { name: "opendart_get_company_info", arguments: { corp_code: "00000009", api_key: "OWNER" } }
       : method === "initialize" ? { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } : {};
     const res = await handler(new Request(`http://localhost/api/mcp${query}`, {
       method: verb,
-      headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...extra },
       ...(verb === "POST" ? { body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) } : {}),
     }));
     await res.text();
@@ -96,7 +96,15 @@ async function main() {
   check("an allowed key gets in", await knock("?opendart_key=OWNER", "tools/call"), [200, 1]);
   check("a second opendart_key can't smuggle another key in", await knock("?opendart_key=X&opendart_key=OWNER", "tools/call"), [403, 0]);
   check("the hash itself is not a key", await knock(`?opendart_key=${createHash("sha256").update("OWNER").digest("hex")}`, "tools/call"), [403, 0]);
+  const head = (h: Record<string, string>, query = "") => knock(query, "tools/call", POST, "POST", h);
+  check("the key is accepted from x-api-key and from Authorization: Bearer",
+    [await head({ "x-api-key": "OWNER" }), await head({ authorization: "Bearer OWNER" }), await head({ authorization: "bearer  OWNER " }), await head({ "x-api-key": "OWNER" }, "?opendart_key=")],
+    [[200, 1], [200, 1], [200, 1], [200, 1]]);
+  check("…and it is the key DART gets", used.at(-1)?.key, "OWNER");
+  check("a wrong key in a header is locked out", [await head({ "x-api-key": "X" }), await head({ authorization: "Bearer X" }), await head({ authorization: "OWNER" }), await head({ authorization: "Basic OWNER" })], [[403, 0], [403, 0], [403, 0], [403, 0]]);
+  check("the URL key wins: a header can't rescue a wrong one", await head({ "x-api-key": "OWNER" }, "?opendart_key=X"), [403, 0]);
   process.env.ALLOWED_KEY_SHA256 = "";
+  check("an empty setting stays locked for headers", await head({ "x-api-key": "OWNER" }), [403, 0]);
   check("an empty setting stays locked", await knock("?opendart_key=OWNER", "tools/call"), [403, 0]);
   process.env.ALLOWED_KEY_SHA256 = "any";
 

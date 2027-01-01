@@ -4,6 +4,7 @@
  *
  * Usage: npm run test:financial
  */
+import { inStandardOrder } from "../lib/opendart/account-order";
 import { formatFinancialTableMd, formatTotalSharesMd } from "../lib/opendart/formatters";
 
 let failures = 0;
@@ -324,6 +325,49 @@ const twoPref = formatTotalSharesMd([
   { ...SH, se: "합계", isu_stock_totqy: "120", istc_totqy: "59", tesstk_co: "-", distb_stock_co: "59" },
 ], "주식 총수");
 check("several preferred classes summed and said so", twoPref.includes("| 발행주식의 총수 (istc_totqy) | 50 | 9 | 59 | 우선주 2종 합산 |"), true);
+
+console.log("\n=== 전기 누계 in a quarterly CF comes from frmtrm_amount ===");
+// 한국카본 2026 3분기: frmtrm_q_amount is the prior year's 3 months on this line
+const HC = { rcept_no: "1", reprt_code: "11014", bsns_year: "2026", corp_code: "00000001", currency: "KRW", sj_div: "CF", sj_nm: "현금흐름표" };
+const hc = tableOf(render([
+  { ...HC, account_id: "ifrs-full_ProfitLossFromContinuingOperations", account_nm: "계속영업이익(손실)", thstrm_amount: "70000000000", frmtrm_q_amount: "15662458811", frmtrm_amount: "66876162068" },
+  { ...HC, account_id: "ifrs-full_CashFlowsFromUsedInOperatingActivities", account_nm: "영업활동현금흐름", thstrm_amount: "5", frmtrm_q_amount: "4" },
+], "11014"), "현금흐름표");
+check("cumulative figure shown, not the 3-month one", hc.includes("| 계속영업이익(손실) | 70,000,000,000 | 66,876,162,068 |"), true);
+check("frmtrm_q_amount still used when it is all there is", hc.includes("| 영업활동현금흐름 | 5 | 4 |"), true);
+const plRows = (prior: Record<string, string>) => [
+  { ...HC, sj_div: "IS", sj_nm: "손익계산서", account_id: "ifrs-full_ProfitLoss", account_nm: "분기순이익", thstrm_amount: "10", thstrm_add_amount: "30", frmtrm_q_amount: "7", frmtrm_add_amount: "21" },
+  { ...HC, account_id: "ifrs-full_ProfitLoss", account_nm: "분기순이익", thstrm_amount: "30", ...prior },
+];
+const plain = tableOf(render(plRows({ frmtrm_q_amount: "7", frmtrm_amount: "21" }), "11014"), "현금흐름표");
+check("순이익 already cumulative in frmtrm_amount → no correction note", [plain.includes("| 분기순이익 | 30 | 21 |"), plain.includes("3개월 값(")], [true, false]);
+const both3 = tableOf(render(plRows({ frmtrm_q_amount: "7", frmtrm_amount: "7" }), "11014"), "현금흐름표");
+check("both prior fields 3-month → corrected and said so", [both3.includes("| 분기순이익 ※ | 30 | 21 |"), both3.includes("3개월 값(7)")], [true, true]);
+
+console.log("\n=== accounts in DART's standard order ===");
+const ord = (sj: string, list: Array<[string, string]>, code = "11011") => {
+  const rows = list.map(([account_id, account_nm], i) => ({ ...HC, reprt_code: code, sj_div: sj, sj_nm: sj, account_id, account_nm, thstrm_amount: String(i + 1) }));
+  const r = inStandardOrder(sj, rows);
+  return { names: r.rows.map((x) => x.account_nm), sorted: r.sorted, loose: r.loose.length, kept: r.rows.length === rows.length && rows.every((x) => r.rows.includes(x)) };
+};
+const OWN = "-표준계정코드 미사용-";
+check("손익계산서: 매출액 first, 지분법 before 세전이익, unknown at the bottom", ord("IS", [
+  ["dart_OperatingIncomeLoss", "영업이익"], ["dart_TotalSellingGeneralAdministrativeExpenses", "판관비"], [OWN, "포상비"], [OWN, "기타영업외손익"], [OWN, "보통주 주당이익"],
+  ["ifrs-full_CostOfSales", "매출원가"], ["ifrs-full_GrossProfit", "매출총이익"], ["ifrs-full_ProfitLoss", "순이익"], ["ifrs-full_ProfitLossBeforeTax", "세전이익"],
+  ["ifrs_Revenue", "매출액"], ["ifrs-full_IncomeTaxExpenseContinuingOperations", "법인세"], ["ifrs-full_ShareOfProfitLossOfAssociatesAndJointVenturesAccountedForUsingEquityMethod", "지분법이익"],
+]), { names: ["매출액", "매출원가", "매출총이익", "판관비", "영업이익", "기타영업외손익", "지분법이익", "세전이익", "법인세", "순이익", "포상비", "보통주 주당이익"], sorted: true, loose: 1, kept: true });
+check("재무상태표: company accounts stay in their group, 부채 never after 자본", ord("BS", [
+  ["ifrs-full_Assets", "자산총계"], ["ifrs-full_CurrentAssets", "유동자산"], [OWN, "회사자산"], ["ifrs-full_Inventories", "재고"], ["ifrs-full_CashAndCashEquivalents", "현금"],
+  ["ifrs-full_NoncurrentAssets", "비유동자산"], ["ifrs-full_Equity", "자본총계"], ["ifrs-full_IssuedCapital", "자본금"], ["ifrs-full_EquityAndLiabilities", "부채와자본총계"],
+  [OWN, "떠있는부채"], ["ifrs-full_Liabilities", "부채총계"], ["ifrs-full_CurrentLiabilities", "유동부채"], [OWN, "회사부채"],
+]).names, ["유동자산", "현금", "재고", "회사자산", "비유동자산", "자산총계", "유동부채", "회사부채", "떠있는부채", "부채총계", "자본금", "자본총계", "부채와자본총계"]);
+check("현금흐름표: 영업 → 투자 → 재무 → 기초 → 기말", ord("CF", [
+  ["dart_CashAndCashEquivalentsAtBeginningOfPeriodCf", "기초"], ["dart_CashAndCashEquivalentsAtEndOfPeriodCf", "기말"], [OWN, "연결범위변동"],
+  ["ifrs-full_CashFlowsFromUsedInFinancingActivities", "재무"], [OWN, "회사재무"], ["ifrs-full_CashFlowsFromUsedInInvestingActivities", "투자"], ["ifrs-full_CashFlowsFromUsedInOperatingActivities", "영업"], ["ifrs-full_ProfitLoss", "순이익"],
+]).names, ["영업", "순이익", "투자", "재무", "회사재무", "연결범위변동", "기초", "기말"]);
+const bank: Array<[string, string]> = [["dart_CashAndDuefromBanks", "예치금"], ["dart_LoansAtAmortisedCost", "대출채권"], [OWN, "투자금융자산"], ["ifrs-full_Assets", "자산총계"], ["ifrs-full_Equity", "자본총계"]];
+check("a bank's 재무상태표 keeps DART's order", ord("BS", bank), { names: bank.map(([, n]) => n), sorted: false, loose: 0, kept: true });
+check("자본변동표 and empty tables pass through", [ord("SCE", bank).sorted, ord("CF", []).names], [false, []]);
 
 console.log("\n=== empty ===");
 check("empty list handled", formatFinancialTableMd([], "제목", {}).includes("데이터가 없습니다"), true);
